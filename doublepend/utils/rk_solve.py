@@ -106,7 +106,7 @@ class DoublePendulumLagrangian:
         return np.array([w1, w2, g1, g2])
 
     
-    def exact_rk (self, y0,t_eval, method = "RK45"):
+    def exact_rk (self, y0,t_eval, method: str):
         """
         Numerically solve the double pendulum ODE.
 
@@ -126,16 +126,38 @@ class DoublePendulumLagrangian:
 
         t_eval = np.asarray(t_eval, dtype=np.float64)
 
-        sol = solve_ivp(
-                    self.langrange_eq,
-                    t_span=[t_eval.min(), t_eval.max()],
-                    y0=y0,
-                    method=method,
-                    t_eval=t_eval,
-                    rtol=1e-10,
-                    atol=1e-12,
-                )
-        
-        state_true = sol.y.T
+        match method:
 
-        return t_eval, state_true
+            case "RK45":
+                sol = solve_ivp(
+                            self.langrange_eq,
+                            t_span=[t_eval.min(), t_eval.max()],
+                            y0=y0,
+                            method=method,
+                            t_eval=t_eval,
+                            rtol=1e-10,
+                            atol=1e-12,
+                        )
+                
+                state_true = sol.y.T
+
+                return t_eval, state_true
+
+            case "RK4":
+                N = len(t_eval)
+                state = np.zeros((N, len(y0)), dtype=np.float64)
+                state[0] = y0
+
+                for i in range(N - 1):
+                    t = t_eval[i]
+                    dt = t_eval[i + 1] - t
+                    y = state[i]
+
+                    k1 = self.langrange_eq(t, y)
+                    k2 = self.langrange_eq(t + 0.5 * dt, y + 0.5 * dt * k1)
+                    k3 = self.langrange_eq(t + 0.5 * dt, y + 0.5 * dt * k2)
+                    k4 = self.langrange_eq(t + dt, y + dt * k3)
+
+                    state[i + 1] = y + (dt / 6.0) * (k1 + 2.0 * k2 + 2.0 * k3 + k4)
+
+                return t_eval, state

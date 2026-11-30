@@ -25,6 +25,13 @@ m2: 1
 g: 9.81
 
 #################################
+# Numerical Simulation
+#################################
+
+rk_method: "RK4" # or "RK45"
+
+
+#################################
 # Data settings
 #################################
 
@@ -41,7 +48,6 @@ preprocessing_domain: [-5,5]
 # PhysicsInformedNN settings
 #################################
 
-seed_pinn: 3
 
 
 n_input : 1

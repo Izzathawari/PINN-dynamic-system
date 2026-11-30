@@ -17,8 +17,8 @@ def check_pi(y, div_str='_'):
     return y_copy
 
 
-def return_log_path(config, is_rk45=False):
-    if is_rk45:
+def return_log_path(config, is_rk=False):
+    if is_rk:
         init_cond = "_".join(map(str, config['y0']))
         return Path("logs") / "rk45" / init_cond
 

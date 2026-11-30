@@ -88,7 +88,7 @@ class Loss ():
     #_________________________________________________
     # neural network output compare to true data
     
-    def ODE_equations_true_data (self, t_col, rk45_data):
+    def ODE_equations_true_data (self, t_col, rk_data):
 
         t_col = t_col.clone().detach().requires_grad_(True)
         y = self.pinn.y_pred_func(t_col)
@@ -108,10 +108,10 @@ class Loss ():
 
 
         device = t_col.device
-        th1_true = torch.tensor(rk45_data["theta_1"], dtype=torch.float32, device=device).view(-1, 1)
-        th2_true = torch.tensor(rk45_data["theta_2"], dtype=torch.float32, device=device).view(-1, 1)
-        w1_true = torch.tensor(rk45_data["w_1"], dtype=torch.float32, device=device).view(-1, 1)
-        w2_true = torch.tensor(rk45_data["w_2"], dtype=torch.float32, device=device).view(-1, 1)
+        th1_true = torch.tensor(rk_data["theta_1"], dtype=torch.float32, device=device).view(-1, 1)
+        th2_true = torch.tensor(rk_data["theta_2"], dtype=torch.float32, device=device).view(-1, 1)
+        w1_true = torch.tensor(rk_data["w_1"], dtype=torch.float32, device=device).view(-1, 1)
+        w2_true = torch.tensor(rk_data["w_2"], dtype=torch.float32, device=device).view(-1, 1)
 
         # True angular accelerations from exact Euler-Lagrange equations
         k1 = -self.g * ((2 * self.m1) + self.m2) * torch.sin(th1_true)
@@ -127,16 +127,17 @@ class Loss ():
         ddx1_true = (k1 - k2 - (k3 * k4)) / (self.l1 * ((2 * self.m1) + self.m2 - k5))
         ddx2_true = (k6 * (k7 + k8 + k9)) / (self.l2 * ((2 * self.m1) + self.m2 - k5))
 
+        # Calculate difference between Predicted Angular Accelaration and True Value
         res_x1 = dx1 - x3
         res_x2 = dx2 - x4
-        res_x3 = dx3 - ddx1_true
-        res_x4 = dx4 - ddx2_true
+        res_x3 = dx3 - ddx1_true # Angular Velocity
+        res_x4 = dx4 - ddx2_true # Angular Velocity
 
         return [res_x1, res_x2, res_x3, res_x4]
 
-    def F_true_data(self, t_col, rk45_data):
+    def F_true_data(self, t_col, rk_data):
 
-        res_x1, res_x2, res_x3, res_x4 = self.ODE_equations_true_data(t_col, rk45_data)
+        res_x1, res_x2, res_x3, res_x4 = self.ODE_equations_true_data(t_col, rk_data)
 
         loss_Fx1 = torch.mean(torch.square(res_x1))
         loss_Fx2 = torch.mean(torch.square(res_x2))

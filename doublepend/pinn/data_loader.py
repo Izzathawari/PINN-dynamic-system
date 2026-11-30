@@ -9,7 +9,7 @@ from utils.write_log_helper import return_log_path
 
 class DataLoader():
     
-    def __init__(self, config):
+    def __init__(self, config, flag_save_rk_data):
 
         np.random.seed(config['seed_data'])
         
@@ -20,6 +20,9 @@ class DataLoader():
         
         # read data settings
         self.n_col = config['n_col']
+        self.init_cond = config['y0']
+        self.config = config
+        self.flag_save_rk_data = flag_save_rk_data
         
         
     def x_line(self, N=1000):
@@ -37,25 +40,30 @@ class DataLoader():
         return torch.tensor(x_col, dtype=torch.float32)
     
     
-    def rk45_ref (self):
+    def get_RK_data (self,method: str, N: int = 1000):
 
-        L1,L2,m1,m2,g = self.config["l1"], self.config["l2"], self.config["m1"], self.config["m2"], self.config["g"]
-        theta1, theta2, w1, w2 = self.config["y0"]
-        t_eval = [0,5]
+        # log_dir : logs/ "method"
+        method_name = method.strip().upper()   # "RK45" or "RK4"
+        init_cond = "_".join(map(str, self.init_cond))
+        log_dir = Path("logs") / method_name / init_cond
+        save_path = log_dir / f"{method_name}_ref.json"
+        
+        if save_path.exists():
+            with open(save_path, "r") as f:
+                data = json.load(f)
 
-        y0 = [theta1, theta2, w1, w2]
-        t_min, t_max = self.config["x_domain"]
-        t_eval = np.linspace(t_min, t_max, 1000)
+        else:
 
-        doublepend = rk_solve.DoublePendulumLagrangian(g,m1,m2,theta1,theta2, w1, w2, L1, L2)
-        t_domain, state_true = doublepend.exact_rk (y0, t_eval)
+            L1, L2 = self.config["l1"], self.config["l2"]
+            m1, m2, g = self.config["m1"], self.config["m2"], self.config["g"]
+            theta1, theta2, w1, w2 = self.config["y0"]
+            y0 = [theta1, theta2, w1, w2]
 
-        if self.flag_save_data:
-            log_dir = Path(return_log_path(self.config))
-            log_dir.mkdir(parents=True, exist_ok=True)
-
-            save_path = log_dir / "rk45_ref.json"
-            print(save_path)
+            t_eval = np.linspace(self.x_min, self.x_max, N)
+            doublepend = rk_solve.DoublePendulumLagrangian(
+                g, m1, m2, theta1, theta2, w1, w2, L1, L2)
+            
+            t_domain, state_true = doublepend.exact_rk(y0, t_eval, method=method)
 
             data = {
                 "t": t_domain.tolist(),
@@ -65,21 +73,15 @@ class DataLoader():
                 "w_2": state_true[:, 3].tolist(),
             }
 
-            with open(save_path, "w") as f:
-                json.dump(data, f, indent=4)
+            if self.flag_save_rk_data:
+                    log_dir.mkdir(parents=True, exist_ok=True)
+                    with open(save_path, "w") as f:
+                        json.dump(data, f, indent=4)
+                    print(f"Saved {method_name} reference data to: {save_path}")
+
+        t_col = torch.tensor(data["t"], dtype=torch.float32).view(-1, 1)
+        return t_col, data
 
 if __name__ == "__main__":
 
-    from pinn.loss_functions import Loss
-    from configs.config_loader import load_config, print_config
-
-    config_file = "configs/default.yaml"
-    config = load_config(config_file)
-
-    data_loader = DataLoader(config)
-    col_points = data_loader.sample_collocation()
-
-    # 1. Inspect shape, range, and sample values in terminal
-    print("Collocation Points Shape:", col_points.shape)
-    print(f"Min: {col_points.min().item():.4f}, Max: {col_points.max().item():.4f}")
-    print("First 10 points:\n", col_points[:10].squeeze())
+    pass

@@ -9,7 +9,7 @@ def wrap_to_pi(angles):
     return (angles + np.pi) % (2 * np.pi) - np.pi
 
 
-def plot_rk_45 (file_dir) :
+def plot_rk_45 (file_dir, configs) :
     path = Path(file_dir)
     if path.is_dir():
         path = path / "rk45_ref.json"
@@ -26,9 +26,11 @@ def plot_rk_45 (file_dir) :
     theta1 = wrap_to_pi(theta1)
     theta2 = wrap_to_pi(theta2)
 
+    init_cond = configs["y0"]
 
     fig, axes = plt.subplots(2, 1, figsize=(10, 5), sharex=True)
 
+    axes[0].set_title(f"{init_cond}", fontweight ="bold")
     axes[0].plot(timestep, theta1, c="tab:blue", label=r"$\theta_1$ (RK45)")
     axes[0].plot(timestep, theta2, c="tab:red", label=r"$\theta_1$ (RK45)")
     axes[0].set_ylabel(r"$\theta_1$ [rad], $\theta_2$ [rad]")
@@ -86,10 +88,11 @@ def plot_pinn_results (pinn_log, rk45_dir = None):
     else:
         log = pinn_log
 
+    init_cond = "_".join(map(str, log["y0"]))
 
     # get rk45 as reference data
     if rk45_dir is None:
-        init_cond = "_".join(map(str, log["y0"]))
+        
         rk45_path = Path("logs") / "rk45" / init_cond / "rk45_ref.json"
 
     else:
@@ -117,7 +120,11 @@ def plot_pinn_results (pinn_log, rk45_dir = None):
         theta1_pred = wrap_to_pi(theta1_pred)
         theta2_pred = wrap_to_pi(theta2_pred)
 
+        init_cond = rk45_data["y0"]
+        rk_method = rk45_data["rk_method"]
+
         plt.figure(figsize=(10,5))
+        plt.title(f"True and Prediction Value, Init Condition {init_cond}", fontweight ="bold")
         plt.plot(t_pred, theta1_pred, c="tab:blue", linestyle = "--", label=r"$\theta_1 Pred$")
         plt.plot(t_pred, theta2_pred, c="tab:red",linestyle = "--", label=r"$\theta_2 Pred$")
 
@@ -129,7 +136,7 @@ def plot_pinn_results (pinn_log, rk45_dir = None):
         plt.legend()
         plt.tight_layout()
         
-        output_path = Path("plots") / "rk45" / init_cond / "rk45_ref.pdf"
+        output_path = Path("plots") / {rk_method} / init_cond / {rk_method} + "_ref.pdf"
         output_path.parent.mkdir(parents=True, exist_ok=True)
         plt.savefig(output_path)   
 

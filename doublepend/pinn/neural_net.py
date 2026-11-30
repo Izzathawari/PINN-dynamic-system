@@ -18,7 +18,9 @@ class PhysicsInformedNN (nn.Module):
         self.build_network(config, verbose)  
           
         # create data_loader instance
-        self.data_loader = DataLoader(config)  
+        self.data_loader = DataLoader(config, flag_save_rk_data=True)  
+        self.rk_method = config.get('rk_method')
+        self.t_col, self.rk_data = self.data_loader.get_RK_data(method=self.rk_method)
         
         # create loss instance
         self.loss = Loss(self, config)
@@ -131,15 +133,17 @@ class PhysicsInformedNN (nn.Module):
         print("Training started...")
         for epoch in range(self.n_epochs):
 
-            time_col = self.data_loader.sample_collocation()
 
-            train_logs = self.train_steps(time_col)
-
+            train_logs = self.train_steps(self.t_col)
             self.callback.write_logs(train_logs, epoch)
 
             if epoch % 500 == 0:
-                print(f"Epoch {epoch}: loss_train={train_logs['loss_train']:.6f}, loss_IC={train_logs['loss_IC']:.6f}")
-
+                print(
+                    f"Epoch {epoch}: loss_train={train_logs['loss_train']:.4f}, "
+                    f"loss_IC={train_logs['loss_IC']:.4f}, "
+                    f"loss_Fx3={train_logs['loss_Fx3']:.4f}, "
+                    f"loss_Fx4={train_logs['loss_Fx4']:.4f}")
+                
         log = self.validate ()
         self.callback.write_logs(log, self.n_epochs)
         
@@ -156,13 +160,14 @@ class PhysicsInformedNN (nn.Module):
         loss_IC = self.loss.IC() 
 
         # Physics loss
-        loss_Fx1, loss_Fx2, loss_Fx3, loss_Fx4 = self.loss.F(x_col)
+        loss_Fx1, loss_Fx2, loss_Fx3, loss_Fx4 = self.loss.F_true_data(x_col,self.rk_data)
         
         # Weighted physics loss
         loss_F_weighted = ( loss_Fx1 + loss_Fx2 + loss_Fx3 + loss_Fx4 ) 
 
         # Training loss
-        loss_train = ( self.lambda_IC * loss_IC + loss_F_weighted  ) / ( 1 + self.lambda_IC )
+        loss_train = loss_IC + loss_F_weighted
+        # loss_train = ( self.lambda_IC * loss_IC + loss_F_weighted  ) / ( 1 + self.lambda_IC )
 
         #Brackprop & update
         loss_train.backward()
@@ -217,7 +222,7 @@ if __name__ == "__main__":
     config_update = {
 
                     'n_epochs': 25000,
-                    'n_col': 2000
+                    "rk_method": "RK4",
                     }
 
     
@@ -227,15 +232,15 @@ if __name__ == "__main__":
 
 
     # # Create an instance of the PINN model
-    pinn = PhysicsInformedNN(config, verbose=False)
+    pinn = PhysicsInformedNN(config, verbose=True)
 
     # Train the model instance
     pinn.train() 
 
     log = pinn.callback.log
-    plot_pinn_results("logs/default/y0=[1.6,0,0,0]/t_[0, 5]_norm_[-5, 5]/4x30/n_epochs_10000/lambda_IC_1/SD_0_SP_3.json")
-    print("Logged keys:", log.keys())
-
+    init_cond = "_".join(map(str, config["y0"]))
+    ref_file = f"logs/{pinn.rk_method}/{init_cond}/{pinn.rk_method}_ref.json"
+    plot_pinn_results(log, rk45_dir=ref_file)
     
 
 
