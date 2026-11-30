@@ -3,6 +3,11 @@ import torch
 import torch.optim as optim
 import torch.nn as nn
 import matplotlib.pyplot as plt
+from torch.optim import lr_scheduler
+from pinn.data_loader import DataLoader
+from pinn.loss_functions import Loss
+from pinn.callback import CustomCallback
+
 
 class PhysicsInformedNN (nn.Module):
 
@@ -16,11 +21,11 @@ class PhysicsInformedNN (nn.Module):
         self.data_loader = DataLoader(config)  
         
         # create loss instance
-        # self.loss = Loss(self, config)
+        self.loss = Loss(self, config)
         
         # create callback instance
-        # self.callback = CustomCallback(config, self.neural_net)   
-        # self.save_data = config.get('save_data',False)
+        self.callback = CustomCallback(config, self.net)   
+        self.save_data = config.get('save_data',False)
 
         # preprocessing setting
         self.norm = config.get('norm_flag',True)
@@ -73,14 +78,14 @@ class PhysicsInformedNN (nn.Module):
     # --------------------------------------------------------------------------
     # Normalization of input vector
     def normalization(self, X):
-      print('Feature scaling performed')
+    #   print('Feature scaling performed')
       X_norm = (X - self.x_domain[0]) / (self.x_domain[1] - self.x_domain[0])
       X_norm = X_norm * (self.preprocessing_domain[1] - self.preprocessing_domain[0]) + self.preprocessing_domain[0]
       return X_norm
 
     # --------------------------------------------------------------------------
     # Call neural network with normalized input
-    def call (self, X):
+    def forward (self, X):
         if self.norm == True:
             X_norm = self.normalization(X)
 
@@ -90,21 +95,112 @@ class PhysicsInformedNN (nn.Module):
         return self.net(X_norm)
 
     # --------------------------------------------------------------------------
+    # NN predict the system vector
+    # Input: t
+    # Output: [th1, th2, w1, w2]
+    def y_pred_func(self, x_line):
+        if not x_line.requires_grad:
+            x_line = x_line.clone().detach().requires_grad_(True)
+
+        theta = self(x_line)  # shape (N, 2)
+
+        w1 = torch.autograd.grad(
+            theta[:, 0:1], x_line,
+            grad_outputs=torch.ones_like(theta[:, 0:1]),create_graph=True)[0]  # shape (N, 1)
+
+        w2 = torch.autograd.grad(
+            theta[:, 1:2], x_line,
+            grad_outputs=torch.ones_like(theta[:, 1:2]),create_graph=True)[0]  # shape (N, 1)
+
+        return torch.cat((theta, w1, w2), dim=1)  # shape (N, 4)
+
+    ##############################################################################
+    ##############################################################################  
+
+    # --------------------------------------------------------------------------
     # Train neural network
     def train(self):
-        # learning rate schedule
-        lr_schedule = tf.keras.optimizers.schedules.ExponentialDecay(
-            initial_learning_rate=self.learning_rate,
-            decay_steps=1000,
-            decay_rate=self.decay_rate)
 
         #optimizer
-        self.optimizer = optim.Adam(lr= )
-
+        self.optimizer = optim.Adam(self.parameters(), lr=self.learning_rate)
+        self.scheduler = lr_scheduler.LambdaLR(
+            self.optimizer,
+            lr_lambda=lambda step: self.decay_rate ** (step / 1000.0)
+        )
+        
         print("Training started...")
         for epoch in range(self.n_epochs):
 
-            time_input = self.data_loader
+            time_col = self.data_loader.sample_collocation()
+
+            train_logs = self.train_steps(time_col)
+
+            self.callback.write_logs(train_logs, epoch)
+
+            if epoch % 500 == 0:
+                print(f"Epoch {epoch}: loss_train={train_logs['loss_train']:.6f}, loss_IC={train_logs['loss_IC']:.6f}")
+
+        log = self.validate ()
+        self.callback.write_logs(log, self.n_epochs)
+        
+        # save logs
+        self.callback.save_logs()
+        print("Training finished!")
+
+
+    def train_steps(self, x_col):
+
+        self.optimizer.zero_grad()
+
+        # Data loss
+        loss_IC = self.loss.IC() 
+
+        # Physics loss
+        loss_Fx1, loss_Fx2, loss_Fx3, loss_Fx4 = self.loss.F(x_col)
+        
+        # Weighted physics loss
+        loss_F_weighted = ( loss_Fx1 + loss_Fx2 + loss_Fx3 + loss_Fx4 ) 
+
+        # Training loss
+        loss_train = ( self.lambda_IC * loss_IC + loss_F_weighted  ) / ( 1 + self.lambda_IC )
+
+        #Brackprop & update
+        loss_train.backward()
+        self.optimizer.step()
+        self.scheduler.step()
+
+        train_logs = {
+            'loss_train': loss_train.item(),
+            'loss_IC': loss_IC.item(),
+            'loss_Fx1': loss_Fx1.item(),
+            'loss_Fx2': loss_Fx2.item(),
+            'loss_Fx3': loss_Fx3.item(),
+            'loss_Fx4': loss_Fx4.item(),
+        }
+
+        return train_logs
+
+    def validate(self):
+
+            # equally spaced points
+            x_line = self.data_loader.x_line()
+
+            # get final prediction
+            y_pred_full = self.y_pred_func(x_line)
+            
+            # get final loss values
+            res_Fx1, res_Fx2, res_Fx3, res_Fx4 = self.loss.F_residuals(x_line)
+            
+            log = { 'x_line': x_line.detach().cpu().numpy().tolist(),
+                    'y_pred': y_pred_full.detach().cpu().numpy().tolist(),
+                    'res_Fx1': res_Fx1.detach().cpu().numpy().tolist(),
+                    'res_Fx2': res_Fx2.detach().cpu().numpy().tolist(),
+                    'res_Fx3': res_Fx3.detach().cpu().numpy().tolist(),
+                    'res_Fx4': res_Fx4.detach().cpu().numpy().tolist(),
+                    }
+            return log
+
+
 
 
 if __name__ == "__main__":
@@ -113,30 +209,34 @@ if __name__ == "__main__":
     import numpy as np
     from configs.config_loader import load_config, print_config
     from pinn import neural_net
+    from utils.plot import plot_raw_normalize, plot_rk_45, plot_pinn_results
+    from utils.write_log_helper import return_log_path
+    from pinn.callback import CustomCallback
 
     config_file = "configs/default.yaml"
-    config = load_config(config_file)
+    config_update = {
 
-    L1,L2,m1,m2,g = config["l1"], config["l2"], config["m1"], config["m2"], config["g"]
-    theta1, theta2, w1, w2 = config["y0"]
-    t_eval = [0,5]
+                    'n_epochs': 25000,
+                    'n_col': 2000
+                    }
 
-    y0 = [theta1, theta2, w1, w2]
-    t_min, t_max = config["x_domain"]
-    t_eval = np.linspace(t_min, t_max, 1000)
+    
+    config = load_config(config_file, config_update)
 
-    doublepend = rk_solve.DoublePendulumLagrangian(g,m1,m2,theta1,theta2, w1, w2, L1, L2)
-    t_domain, state_true = doublepend.exact_rk (y0, t_eval)
-
-    print(f"Double Pendulum state shape {state_true.shape}")
-    print(f"Time Step shape {t_eval.shape}")
+    callback = CustomCallback(config)
 
 
-    model = neural_net.PhysicsInformedNN(config, verbose=True)
-    t_domain = model.normalization(t_domain)
-    print(f"Time domain : {t_domain[0]} , {t_domain[-1]}")
+    # # Create an instance of the PINN model
+    pinn = PhysicsInformedNN(config, verbose=False)
 
-    plt.plot(t_domain)
-    plt.show()
+    # Train the model instance
+    pinn.train() 
+
+    log = pinn.callback.log
+    plot_pinn_results("logs/default/y0=[1.6,0,0,0]/t_[0, 5]_norm_[-5, 5]/4x30/n_epochs_10000/lambda_IC_1/SD_0_SP_3.json")
+    print("Logged keys:", log.keys())
+
+    
+
 
     
