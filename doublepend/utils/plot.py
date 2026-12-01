@@ -11,8 +11,9 @@ def wrap_to_pi(angles):
 
 def plot_rk_45 (file_dir, configs) :
     path = Path(file_dir)
+    rk_method = configs['rk_method']
     if path.is_dir():
-        path = path / "rk45_ref.json"
+        path = path / f"{rk_method}_ref.json"
 
     with open(path, "r") as f:
         data = json.load(f)
@@ -27,10 +28,11 @@ def plot_rk_45 (file_dir, configs) :
     theta2 = wrap_to_pi(theta2)
 
     init_cond = configs["y0"]
+    init_cond = "_".join(f"{round(float(x), 4):g}" for x in init_cond)
 
     fig, axes = plt.subplots(2, 1, figsize=(10, 5), sharex=True)
 
-    axes[0].set_title(f"{init_cond}", fontweight ="bold")
+    axes[0].set_title(f"Initial Condition : [{init_cond}]", fontweight ="bold")
     axes[0].plot(timestep, theta1, c="tab:blue", label=r"$\theta_1$ (RK45)")
     axes[0].plot(timestep, theta2, c="tab:red", label=r"$\theta_1$ (RK45)")
     axes[0].set_ylabel(r"$\theta_1$ [rad], $\theta_2$ [rad]")

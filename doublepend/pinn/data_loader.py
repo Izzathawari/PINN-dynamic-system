@@ -9,13 +9,15 @@ from utils.write_log_helper import return_log_path
 
 class DataLoader():
     
-    def __init__(self, config, flag_save_rk_data):
+    def __init__(self, config, flag_save_rk_data = True):
 
         np.random.seed(config['seed_data'])
         
         # read system settings
-        x_domain = config['x_domain']
-        self.x_min, self.x_max = min(x_domain), max(x_domain)
+        train_domain = config['x_domain']
+        val_domain = config["val_domain"]
+
+        self.x_min, self.x_max = min(train_domain), max(val_domain)
         self.x_range = self.x_max - self.x_min
         
         # read data settings
@@ -42,22 +44,37 @@ class DataLoader():
     
     def get_RK_data (self,method: str, N: int = 1000):
 
+        """
+        Arguments
+        ----------
+        method
+            Choose between RK4 or RK45 method for double pendulum simulation
+        
+        N
+            Run the simulation for N steps if no files are created
+
+        """
+
         # log_dir : logs/ "method"
         method_name = method.strip().upper()   # "RK45" or "RK4"
-        init_cond = "_".join(map(str, self.init_cond))
+        init_cond = "_".join(f"{round(float(x), 4):g}" for x in self.init_cond)        
         log_dir = Path("logs") / method_name / init_cond
         save_path = log_dir / f"{method_name}_ref.json"
-        
+
+        # Check if data available
         if save_path.exists():
+            print(f"Succesfully loaded RK data from {save_path} ")
             with open(save_path, "r") as f:
                 data = json.load(f)
 
+        # If not available, run RK simulation
         else:
 
             L1, L2 = self.config["l1"], self.config["l2"]
             m1, m2, g = self.config["m1"], self.config["m2"], self.config["g"]
             theta1, theta2, w1, w2 = self.config["y0"]
-            y0 = [theta1, theta2, w1, w2]
+
+            y0 = [theta1, theta2, w1, w2]            
 
             t_eval = np.linspace(self.x_min, self.x_max, N)
             doublepend = rk_solve.DoublePendulumLagrangian(

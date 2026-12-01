@@ -19,8 +19,10 @@ def check_pi(y, div_str='_'):
 
 def return_log_path(config, is_rk=False):
     if is_rk:
-        init_cond = "_".join(map(str, config['y0']))
-        return Path("logs") / "rk45" / init_cond
+        init_cond = config['y0']
+        init_cond = "_".join(f"{round(float(x), 4):g}" for x in init_cond)
+        rk_method = config["rk_method"]
+        return Path("logs") / rk_method / init_cond
 
     # PINN relative hyperparameter path (CustomCallback prepends directory/'logs'/log_name)
     order = config.get('log_order', ['y0', 't', 'layers', 'epochs', 'loss'])

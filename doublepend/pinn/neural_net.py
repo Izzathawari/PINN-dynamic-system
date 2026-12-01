@@ -154,6 +154,12 @@ class PhysicsInformedNN (nn.Module):
 
     def train_steps(self, x_col):
 
+        """
+        Arguments
+        ----------
+        x_col
+            Timestep 
+        """
         self.optimizer.zero_grad()
 
         # Data loss
