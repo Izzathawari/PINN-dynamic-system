@@ -17,12 +17,12 @@ def check_pi(y, div_str='_'):
     return y_copy
 
 
-def return_log_path(config, is_rk=False):
+def return_log_path(config, is_rk=True):
     if is_rk:
         init_cond = config['y0']
         init_cond = "_".join(f"{round(float(x), 4):g}" for x in init_cond)
         rk_method = config["rk_method"]
-        return Path("logs") / rk_method / init_cond
+        return Path("logs") / "dataset" / rk_method / init_cond / f"{rk_method}_ref.json"
 
     # PINN relative hyperparameter path (CustomCallback prepends directory/'logs'/log_name)
     order = config.get('log_order', ['y0', 't', 'layers', 'epochs', 'loss'])

@@ -21,7 +21,8 @@ class PhysicsInformedNN (nn.Module):
         self.data_loader = DataLoader(config, flag_save_rk_data=True)  
         self.rk_method = config.get('rk_method')
         self.t_col, self.rk_data = self.data_loader.get_RK_data(method=self.rk_method)
-        
+        self.t_train, self.train_data, self.t_val, self.val_data = self.data_loader.split_train_val(self.rk_data)
+
         # create loss instance
         self.loss = Loss(self, config)
         
@@ -152,7 +153,7 @@ class PhysicsInformedNN (nn.Module):
         print("Training finished!")
 
 
-    def train_steps(self, x_col):
+    def train_steps(self, t_train, train_data):
 
         """
         Arguments
@@ -166,7 +167,7 @@ class PhysicsInformedNN (nn.Module):
         loss_IC = self.loss.IC() 
 
         # Physics loss
-        loss_Fx1, loss_Fx2, loss_Fx3, loss_Fx4 = self.loss.F_true_data(x_col,self.rk_data)
+        loss_Fx1, loss_Fx2, loss_Fx3, loss_Fx4 = self.loss.F_true_data(t_train,train_data)
         
         # Weighted physics loss
         loss_F_weighted = ( loss_Fx1 + loss_Fx2 + loss_Fx3 + loss_Fx4 ) 

@@ -6,7 +6,7 @@ import numpy as np
 # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 class DoublePendulumLagrangian:
 
-    def __init__(self, g, m1, m2, t1, t2, w1, w2, L1, L2):
+    def __init__(self, g, m1, m2, t1, t2, w1, w2, L1, L2, config):
         """
         Constructing a double pendulum simulator with the help of its
         Euler-Lagrange equations.
@@ -34,6 +34,7 @@ class DoublePendulumLagrangian:
         self.w2 = w2
         self.L1 = L1
         self.L2 = L2
+        self.rk_method = config['rk_method']
 
 
     def potential_energy (self):
@@ -106,27 +107,47 @@ class DoublePendulumLagrangian:
         return np.array([w1, w2, g1, g2])
 
     
-    def exact_rk (self, y0,t_eval, method: str):
+    def exact_rk (self, y0,t_span, dt):
         """
         Numerically solve the double pendulum ODE.
 
         Parameters
         -----------
-        t_domain
+        y0
+            Initial condition [theta1, theta2, w1, w2]
+
+        t_span
             Time domain for simulation
+        
+        dt
+            Timestep in RK calculation
+        
+        method 
+            "RK4" or "RK45" simulation method
 
         L1, L2, m1, m2, g: System parameters
             Pendulum rod mass (m1,m2), length (L1, L2), gravitational constant
 
         Returns
         -------
-        X_true: list
+        
+        t_eval
+            The time domain to run the simulation
+       
+        state: list
             Reference solution of the system vector X = [theta_1, theta_2, omega_1, omega_2]
         """
 
-        t_eval = np.asarray(t_eval, dtype=np.float64)
 
-        match method:
+        t_min, t_max = float(t_span[0]), float(t_span[1])
+        N = int(round((t_max-t_min) / dt)) + 1
+        t_eval = np.linspace(t_min, t_max, N, dtype=np.float64)
+        dt_exact = t_eval[1] - t_eval[0]
+
+        method = self.rk_method
+
+        
+        match method.strip().upper():
 
             case "RK45":
                 sol = solve_ivp(
@@ -144,20 +165,30 @@ class DoublePendulumLagrangian:
                 return t_eval, state_true
 
             case "RK4":
-                N = len(t_eval)
+
                 state = np.zeros((N, len(y0)), dtype=np.float64)
                 state[0] = y0
 
                 for i in range(N - 1):
                     t = t_eval[i]
-                    dt = t_eval[i + 1] - t
                     y = state[i]
 
                     k1 = self.langrange_eq(t, y)
-                    k2 = self.langrange_eq(t + 0.5 * dt, y + 0.5 * dt * k1)
-                    k3 = self.langrange_eq(t + 0.5 * dt, y + 0.5 * dt * k2)
-                    k4 = self.langrange_eq(t + dt, y + dt * k3)
+                    k2 = self.langrange_eq(t + 0.5 * dt_exact, y + 0.5 * dt_exact * k1)
+                    k3 = self.langrange_eq(t + 0.5 * dt_exact, y + 0.5 * dt_exact * k2)
+                    k4 = self.langrange_eq(t + dt_exact, y + dt_exact * k3)
 
                     state[i + 1] = y + (dt / 6.0) * (k1 + 2.0 * k2 + 2.0 * k3 + k4)
 
-                return t_eval, state
+                return t_eval, state 
+            
+                # t_eval shape: (1001,)
+                # state shape: (1001, 4)
+                # [0.    0.005 0.01  0.015 0.02 ]
+                # [4.99  4.995 5.   ]
+            
+
+
+if __name__ == "__main__":
+
+    pass

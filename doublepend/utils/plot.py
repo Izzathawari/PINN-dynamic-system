@@ -13,7 +13,7 @@ def plot_rk_45 (file_dir, configs) :
     path = Path(file_dir)
     rk_method = configs['rk_method']
     if path.is_dir():
-        path = path / f"{rk_method}_ref.json"
+        print(f"Loaded data from {path}")
 
     with open(path, "r") as f:
         data = json.load(f)
