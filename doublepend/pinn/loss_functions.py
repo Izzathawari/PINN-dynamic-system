@@ -1,19 +1,27 @@
 import torch
 import numpy as np
+import torch.nn as nn
 
-class Loss ():
+class Loss (nn.Module):
 
     def __init__(self, pinn, config):
+        super().__init__()
         
         # save neural network
-        self.pinn = pinn
+        object.__setattr__(self, 'pinn', pinn)
 
         # save IC
         self.x0 = config['x0']
         self.y0 = config['y0']
-        self.l1, self.l2, self.m1, self.m2, self.g = config['l1'], config['l2'], config['m1'], config['m2'], config['g']
+        self.l1_true, self.l2_true, self.m1, self.m2, self.g = config['l1'], config['l2'], config['m1'], config['m2'], config['g']
         self.x_max = config['x_domain'][1]
         self.n_epochs = config['n_epochs']
+
+        # Learnable rod lengths (initialized away from true values)
+        l1_init = float(config.get('l1_init', 0.5))
+        l2_init = float(config.get('l2_init', 0.5))
+        self.l1 = nn.Parameter(torch.tensor(l1_init, dtype=torch.float32))
+        self.l2 = nn.Parameter(torch.tensor(l2_init, dtype=torch.float32))
 
 
     def IC(self):

@@ -14,21 +14,32 @@ class PhysicsInformedNN (nn.Module):
     def __init__(self, config, verbose):
         super().__init__()
 
+        # Set device
+        self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+
         # build the neural network
         self.build_network(config, verbose=True)  
-          
+
+        # create loss instance
+        self.loss = Loss(self, config)
+
+        # create callback instance
+        self.callback = CustomCallback(config, self.net)   
+        self.save_data = config.get('save_data',False)
+
         # create data_loader instance
         self.data_loader = DataLoader(config, flag_save_rk_data=True)  
         self.rk_method = config.get('rk_method')
         self.t_col, self.rk_data = self.data_loader.get_RK_data()
         self.t_train, self.train_data, self.t_val, self.val_data = self.data_loader.split_train_val(self.rk_data)
         
-        # create loss instance
-        self.loss = Loss(self, config)
-        
-        # create callback instance
-        self.callback = CustomCallback(config, self.net)   
-        self.save_data = config.get('save_data',False)
+        # Move model and time tensors to device
+        self.to(self.device)
+        self.t_col = self.t_col.to(self.device)
+        self.t_train = self.t_train.to(self.device)
+        self.t_val = self.t_val.to(self.device)
+
+        print(f"Using device: {self.device}")
 
         # preprocessing setting
         self.norm = config.get('norm_flag',True)
@@ -128,19 +139,23 @@ class PhysicsInformedNN (nn.Module):
         print("Training started...")
         for epoch in range(self.n_epochs):
 
-
             train_logs = self.train_steps()
             self.callback.write_logs(train_logs, epoch)
 
             if epoch % 500 == 0:
                 print(
-                    f"Epoch {epoch}: loss_train={train_logs['loss_train']:.4f}, "
-                    f"loss_th={train_logs['loss_th']:.4f}, "
-                    f"loss_w={train_logs['loss_w']:.4f}"
-                    f"loss_acc={train_logs['loss_acc']:.4f}")
+                    f"Epoch {epoch}: loss_train={train_logs['loss_train']:.4f} | "
+                    f"loss_th={train_logs['loss_th']:.4f} | "
+                    f"loss_w={train_logs['loss_w']:.4f} | "
+                    f"loss_acc={train_logs['loss_acc']:.4f} | "
+                    f"L1_pred={train_logs['l1_pred']:.4f}  | "
+                    f"L2_pred={train_logs['l2_pred']:.4f}  ")
                 
-        log = self.validate ()
-        self.callback.write_logs(log, self.n_epochs)
+        train_fit_log = self.evaluate_train()
+        self.callback.write_logs(train_fit_log, self.n_epochs)
+        
+        val_log = self.validate()
+        self.callback.write_logs(val_log, self.n_epochs)
         
         # save logs
         self.callback.save_logs()
@@ -159,19 +174,13 @@ class PhysicsInformedNN (nn.Module):
         """
         self.optimizer.zero_grad()
 
-        # Data loss
-        # loss_IC = self.loss.IC() 
-
         # Physics loss
         loss_th, loss_w, loss_acc = self.loss.F_true_data(self.t_train,self.train_data)
         
         # Weighted physics loss
-        loss_F_weighted =  loss_th + loss_w + loss_acc 
+        loss_train =  loss_th + loss_w + loss_acc 
 
-        # Training loss
-        loss_train = loss_F_weighted
-        # loss_train = ( self.lambda_IC * loss_IC + loss_F_weighted  ) / ( 1 + self.lambda_IC )
-
+        
         #Brackprop & update
         loss_train.backward()
         self.optimizer.step()
@@ -182,9 +191,46 @@ class PhysicsInformedNN (nn.Module):
             'loss_th': loss_th.item(),
             'loss_w': loss_w.item(),
             'loss_acc': loss_acc.item(),
+            'l1_pred': self.loss.l1.item(),
+            'l2_pred': self.loss.l2.item(),
         }
 
         return train_logs
+
+    def evaluate_train(self):
+        t_tr = self.t_train.clone().detach().requires_grad_(True)
+        theta_tr = self.y_pred_func(t_tr)
+
+        w1_tr = torch.autograd.grad(
+            theta_tr[:, 0:1], t_tr,
+            grad_outputs=torch.ones_like(theta_tr[:, 0:1]),
+            retain_graph=True,
+        )[0]
+        w2_tr = torch.autograd.grad(
+            theta_tr[:, 1:2], t_tr,
+            grad_outputs=torch.ones_like(theta_tr[:, 1:2]),
+        )[0]
+
+        y_pred_train = torch.cat((theta_tr, w1_tr, w2_tr), dim=1)
+        y_true_train = torch.tensor(
+            np.column_stack([
+                self.train_data["theta_1"],
+                self.train_data["theta_2"],
+                self.train_data["w_1"],
+                self.train_data["w_2"],
+            ]),
+            dtype=torch.float32,
+            device=y_pred_train.device,
+        )
+
+        return {
+            "t_train": self.t_train.detach().cpu().numpy().tolist(),
+            "y_pred_train": y_pred_train.detach().cpu().numpy().tolist(),
+            "y_true_train": y_true_train.detach().cpu().numpy().tolist(),
+            "l1_true": self.loss.l1_true,
+            "l2_true": self.loss.l2_true,
+        }
+
 
     def validate(self):
             # Input time in validation range time domain
@@ -246,13 +292,13 @@ if __name__ == "__main__":
     config_update = {
 
                     'y0': y0,
-                    'n_epochs': 50000,
+                    'n_epochs': 80000,
                     "rk_method": "RK4",
                     "x_domain": [0, 8],
                     "val_domain": [8, 10],
                     "preprocessing_domain": [-1,1],
                     "learning_rate": 0.01,
-                    "n_hidden": 5,
+                    "n_hidden": 6,
                     "n_neurons": 30,
                     "activation": 'tanh', 
 
@@ -269,12 +315,9 @@ if __name__ == "__main__":
 
     # Train the model instance
     pinn.train() 
-
     log = pinn.callback.log
 
     #  Eg: 
     #   logs/default/y0=[1.6,0,0,0]/t_[0, 3]_norm_[-5, 5]/4x30/n_epochs_25000/lambda_IC_1/SD_0_SP_3.json
-
-
     plot_pinn_results(log)
 
