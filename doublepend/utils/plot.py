@@ -34,7 +34,7 @@ def plot_rk_45 (file_dir, configs) :
 
     axes[0].set_title(f"Initial Condition : [{init_cond}]", fontweight ="bold")
     axes[0].plot(timestep, theta1, c="tab:blue", label=r"$\theta_1$ (RK45)")
-    axes[0].plot(timestep, theta2, c="tab:red", label=r"$\theta_1$ (RK45)")
+    axes[0].plot(timestep, theta2, c="tab:red", label=r"$\theta_2$ (RK45)")
     axes[0].set_ylabel(r"$\theta_1$ [rad], $\theta_2$ [rad]")
     axes[0].legend()
 
@@ -82,72 +82,54 @@ def plot_raw_normalize (t_domain, t_sample, state, model):
         plt.show()
 
 
-def plot_pinn_results (pinn_log, rk45_dir = None):
-
+def plot_pinn_results (pinn_log, save_dir = "plots"):
+     
     if isinstance(pinn_log, (str, Path)):
         with open(pinn_log, "r") as f:
             log = json.load(f)
     else:
         log = pinn_log
 
-    init_cond = "_".join(map(str, log["y0"]))
+    t_all = np.asarray(log["x_line"]).squeeze()
+    y_pred = np.asarray(log["y_pred_val"])
+    y_true_val = np.asarray(log["y_true_val"])
 
-    # get rk45 as reference data
-    if rk45_dir is None:
-        
-        rk45_path = Path("logs") / "rk45" / init_cond / "rk45_ref.json"
-
+    # If x_line/y_pred span [0, T+2], slice them to match the validation window [T, T+2]
+    val_min, val_max = log["val_domain"]
+    if len(t_all) != len(y_true_val):
+        val_mask = (t_all >= val_min) & (t_all <= val_max)
+        timesteps = t_all[val_mask]
+        y_pred_val = y_pred[val_mask]
     else:
-        rk45_path = Path(rk45_dir)
+        timesteps = t_all
+        y_pred_val = y_pred
 
-        if rk45_path.is_dir():
-            rk45_path = rk45_path / "rk45_ref.json"
+    theta1_true = wrap_to_pi(y_true_val[:, 0])
+    theta2_true = wrap_to_pi(y_true_val[:, 1])
 
-    with open (rk45_path, "r") as f:
+    theta1_pred = wrap_to_pi(y_pred_val[:, 0])
+    theta2_pred = wrap_to_pi(y_pred_val[:, 1])
 
-        rk45_data = json.load(f)
+    init_cond = log["y0"]
+    init_cond_str = "_".join(f"{round(float(x), 4):g}" for x in init_cond)
+    rk_method = log["rk_method"].strip().upper()
 
-        t_true = np.asarray(rk45_data["t"]).squeeze()
-        theta1_true = np.asarray(rk45_data["theta_1"]).squeeze()
-        theta2_true = np.asarray(rk45_data["theta_2"]).squeeze()
+    plt.figure(figsize=(10, 5))
+    plt.title(f"Validation [{val_min}, {val_max}s] True vs Pred | Init {init_cond_str}", fontweight="bold")
+    plt.plot(timesteps, theta1_pred, c="tab:blue", linestyle="--", label=r"$\theta_1$ Pred")
+    plt.plot(timesteps, theta2_pred, c="tab:red", linestyle="--", label=r"$\theta_2$ Pred")
 
-        t_pred = np.asarray(log["x_line"]).squeeze()
-        y_pred = np.asarray(log["y_pred"])
-        theta1_pred = y_pred[:, 0]
-        theta2_pred = y_pred[:, 1]
+    plt.plot(timesteps, theta1_true, c="tab:blue", label=r"$\theta_1$ True")
+    plt.plot(timesteps, theta2_true, c="tab:red", label=r"$\theta_2$ True")
 
-        theta1_true = wrap_to_pi(theta1_true)
-        theta2_true = wrap_to_pi(theta2_true)
+    plt.xlabel("Time $t$ [s]")
+    plt.ylabel("Angle [rad]")
+    plt.legend()
+    plt.tight_layout()
 
-        theta1_pred = wrap_to_pi(theta1_pred)
-        theta2_pred = wrap_to_pi(theta2_pred)
+    output_path = Path(save_dir) / rk_method / init_cond_str / f"{rk_method}_val_t_{val_min:g}_{val_max:g}.pdf"
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    plt.savefig(output_path)
 
-        init_cond = rk45_data["y0"]
-        rk_method = rk45_data["rk_method"]
+    plt.show()
 
-        plt.figure(figsize=(10,5))
-        plt.title(f"True and Prediction Value, Init Condition {init_cond}", fontweight ="bold")
-        plt.plot(t_pred, theta1_pred, c="tab:blue", linestyle = "--", label=r"$\theta_1 Pred$")
-        plt.plot(t_pred, theta2_pred, c="tab:red",linestyle = "--", label=r"$\theta_2 Pred$")
-
-        plt.plot(t_true, theta1_true, c="tab:blue", label=r"$\theta_1 True$")
-        plt.plot(t_true, theta2_true, c="tab:red", label=r"$\theta_2 True$")
-
-        plt.xlabel("Time $t$ [s]")
-        plt.ylabel("Angle [rad]")
-        plt.legend()
-        plt.tight_layout()
-        
-        output_path = Path("plots") / {rk_method} / init_cond / {rk_method} + "_ref.pdf"
-        output_path.parent.mkdir(parents=True, exist_ok=True)
-        plt.savefig(output_path)   
-
-        plt.show()
-
-
-
-
-
-
-
-     

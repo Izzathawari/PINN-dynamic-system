@@ -17,7 +17,7 @@ def check_pi(y, div_str='_'):
     return y_copy
 
 
-def return_log_path(config, is_rk=True):
+def return_log_path(config, is_rk=False):
     if is_rk:
         init_cond = config['y0']
         init_cond = "_".join(f"{round(float(x), 4):g}" for x in init_cond)
