@@ -89,6 +89,13 @@ class Loss ():
     # neural network output compare to true data
     
     def ODE_equations_true_data (self, t_col, rk_data):
+        """
+        Aim
+            Compare true and predicted angular velocity
+        
+        Returns
+            Difference between true and predicted values
+        """
 
         t_col = t_col.clone().detach().requires_grad_(True)
         y = self.pinn.y_pred_func(t_col)
@@ -96,15 +103,15 @@ class Loss ():
         # Every x have (N,1) shape
         x1 = y[:, 0:1]  #theta_1
         x2 = y[:, 1:2]  #theta_2 
-        x3 = y[:, 2:3]  #omega_1
-        x4 = y[:, 3:4]  #omega_2
-
-        dx1 = x3
-        dx2 = x4
-        dx3 = torch.autograd.grad(
-            x3, t_col, grad_outputs=torch.ones_like(x3), create_graph=True)[0]
-        dx4 = torch.autograd.grad(
-            x4, t_col, grad_outputs=torch.ones_like(x4), create_graph=True)[0]
+        
+        dx1 = torch.autograd.grad(
+                x1, t_col, grad_outputs=torch.ones_like(x1), create_graph=True)[0]
+        dx2 = torch.autograd.grad(
+                x2, t_col, grad_outputs=torch.ones_like(x2), create_graph=True)[0]
+        ddx1 = torch.autograd.grad(
+                dx1, t_col, grad_outputs=torch.ones_like(dx1), create_graph=True)[0]
+        ddx2 = torch.autograd.grad(
+                dx2, t_col, grad_outputs=torch.ones_like(dx2), create_graph=True)[0]
 
 
         device = t_col.device
@@ -128,24 +135,24 @@ class Loss ():
         ddx2_true = (k6 * (k7 + k8 + k9)) / (self.l2 * ((2 * self.m1) + self.m2 - k5))
 
         # Calculate difference between Predicted Angular Accelaration and True Value
-        res_x1 = dx1 - x3
-        res_x2 = dx2 - x4
-        res_x3 = dx3 - ddx1_true # Angular Velocity
-        res_x4 = dx4 - ddx2_true # Angular Velocity
+        res_th1 = x1 - th1_true
+        res_th2 = x2 - th2_true
+        res_w1 = dx1 - w1_true
+        res_w2 = dx2 - w2_true
+        res_acc1 = ddx1 - ddx1_true # Angular Velocity
+        res_acc2 = ddx2 - ddx2_true # Angular Velocity
 
-        return [res_x1, res_x2, res_x3, res_x4]
+        return [res_th1, res_th2, res_w1, res_w2, res_acc1, res_acc2]
 
     def F_true_data(self, t_col, rk_data):
 
-        res_x1, res_x2, res_x3, res_x4 = self.ODE_equations_true_data(t_col, rk_data)
+        res_th1, res_th2, res_w1, res_w2, res_acc1, res_acc2 = self.ODE_equations_true_data(t_col, rk_data)
 
-        loss_Fx1 = torch.mean(torch.square(res_x1))
-        loss_Fx2 = torch.mean(torch.square(res_x2))
-        loss_Fx3 = torch.mean(torch.square(res_x3))
-        loss_Fx4 = torch.mean(torch.square(res_x4))
+        loss_th = torch.mean(res_th1 ** 2) + torch.mean(res_th2 ** 2)
+        loss_w = torch.mean(res_w1 ** 2) + torch.mean(res_w2 ** 2)
+        loss_acc = torch.mean(res_acc1 ** 2) + torch.mean(res_acc2 ** 2)
 
-        return loss_Fx1, loss_Fx2, loss_Fx3, loss_Fx4
-
+        return loss_th, loss_w, loss_acc
 
     
     

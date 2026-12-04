@@ -108,15 +108,8 @@ class PhysicsInformedNN (nn.Module):
         # Feed forward the x_line (time) as NN input
         theta = self(x_line)  # shape (N, 2)
 
-        w1 = torch.autograd.grad(
-            theta[:, 0:1], x_line,
-            grad_outputs=torch.ones_like(theta[:, 0:1]),create_graph=True)[0]  # shape (N, 1)
-
-        w2 = torch.autograd.grad(
-            theta[:, 1:2], x_line,
-            grad_outputs=torch.ones_like(theta[:, 1:2]),create_graph=True)[0]  # shape (N, 1)
-
-        return torch.cat((theta, w1, w2), dim=1)  # shape (N, 4)
+        
+        return theta  # shape (N, 2)
 
     ##############################################################################
     ##############################################################################  
@@ -142,8 +135,9 @@ class PhysicsInformedNN (nn.Module):
             if epoch % 500 == 0:
                 print(
                     f"Epoch {epoch}: loss_train={train_logs['loss_train']:.4f}, "
-                    f"loss_Fx3={train_logs['loss_Fx3']:.4f}, "
-                    f"loss_Fx4={train_logs['loss_Fx4']:.4f}")
+                    f"loss_th={train_logs['loss_th']:.4f}, "
+                    f"loss_w={train_logs['loss_w']:.4f}"
+                    f"loss_acc={train_logs['loss_acc']:.4f}")
                 
         log = self.validate ()
         self.callback.write_logs(log, self.n_epochs)
@@ -169,10 +163,10 @@ class PhysicsInformedNN (nn.Module):
         # loss_IC = self.loss.IC() 
 
         # Physics loss
-        loss_Fx1, loss_Fx2, loss_Fx3, loss_Fx4 = self.loss.F_true_data(self.t_train,self.train_data)
+        loss_th, loss_w, loss_acc = self.loss.F_true_data(self.t_train,self.train_data)
         
         # Weighted physics loss
-        loss_F_weighted = ( loss_Fx1 + loss_Fx2 + loss_Fx3 + loss_Fx4 ) 
+        loss_F_weighted =  loss_th + loss_w + loss_acc 
 
         # Training loss
         loss_train = loss_F_weighted
@@ -185,20 +179,24 @@ class PhysicsInformedNN (nn.Module):
 
         train_logs = {
             'loss_train': loss_train.item(),
-            'loss_Fx1': loss_Fx1.item(),
-            'loss_Fx2': loss_Fx2.item(),
-            'loss_Fx3': loss_Fx3.item(),
-            'loss_Fx4': loss_Fx4.item(),
+            'loss_th': loss_th.item(),
+            'loss_w': loss_w.item(),
+            'loss_acc': loss_acc.item(),
         }
 
         return train_logs
 
     def validate(self):
             # Input time in validation range time domain
-            y_pred_val = self.y_pred_func(self.t_val)
+            t_val = self.t_val.clone().detach().requires_grad_(True)
+            theta_val = self.y_pred_func(t_val)
+
+            w1_val = torch.autograd.grad(
+            theta_val[:, 0:1], t_val, grad_outputs=torch.ones_like(theta_val[:, 0:1]),retain_graph=True,)[0]
+            w2_val = torch.autograd.grad(
+                theta_val[:, 1:2], t_val, grad_outputs=torch.ones_like(theta_val[:, 1:2]))[0]
             
-            # get final loss values
-            res_Fx1, res_Fx2, res_Fx3, res_Fx4 = self.loss.F_residuals(self.t_val)
+            y_pred_val = torch.cat((theta_val, w1_val, w2_val), dim=1)  # shape (N, 4)
 
             y_true_val = torch.tensor(
                 np.column_stack([
@@ -214,7 +212,6 @@ class PhysicsInformedNN (nn.Module):
             err[:, 0] = torch.remainder(err[:, 0] + torch.pi, 2 * torch.pi) - torch.pi
             err[:, 1] = torch.remainder(err[:, 1] + torch.pi, 2 * torch.pi) - torch.pi
 
-            val_mse_per_state = torch.mean(err ** 2, dim=0)
             val_mse = torch.mean(err ** 2).item()
 
             print(
@@ -234,30 +231,50 @@ class PhysicsInformedNN (nn.Module):
 
 if __name__ == "__main__":
 
+    from utils import rk_solve
     import numpy as np
-    from configs.config_loader import load_config
+    from configs.config_loader import load_config, print_config
+    from pinn import neural_net
+    from utils.plot import plot_raw_normalize, plot_rk_45, plot_pinn_results
+    from utils.write_log_helper import return_log_path
+    from pinn.callback import CustomCallback
     from pinn.neural_net import PhysicsInformedNN
 
-    theta = 150 * np.pi / 180
-    y0 = [theta, theta, 0, 0]
-
+    theta = 150*np.pi/180
+    y0 = [theta, theta, 0, 0] 
+    config_file = "configs/default.yaml"
     config_update = {
-        "y0": y0,
-        "rk_method": "RK4",
-        "x_domain": [0, 8],
-        "val_domain": [8, 10],
-        "preprocessing_domain": [-1,1]
-    }
 
-    config = load_config("configs/default.yaml", config_update=config_update)
+                    'y0': y0,
+                    'n_epochs': 50000,
+                    "rk_method": "RK4",
+                    "x_domain": [0, 8],
+                    "val_domain": [8, 10],
+                    "preprocessing_domain": [-1,1],
+                    "learning_rate": 0.01,
+                    "n_hidden": 5,
+                    "n_neurons": 30,
+                    "activation": 'tanh', 
+
+                    }
+
+
+    config = load_config(config_file, config_update)
+
+    callback = CustomCallback(config)
+
+
+    # # Create an instance of the PINN model
     pinn = PhysicsInformedNN(config, verbose=True)
 
-    t_train_norm = pinn.normalization(pinn.t_train)
-    t_val_norm = pinn.normalization(pinn.t_val)
+    # Train the model instance
+    pinn.train() 
 
-    print(f"Train raw:  shape={tuple(pinn.t_train.shape)}, min={pinn.t_train.min().item():.3f}, max={pinn.t_train.max().item():.3f}")
-    print(f"Train norm: shape={tuple(t_train_norm.shape)}, min={t_train_norm.min().item():.3f}, max={t_train_norm.max().item():.3f}")
-    print(f"Val raw:    shape={tuple(pinn.t_val.shape)}, min={pinn.t_val.min().item():.3f}, max={pinn.t_val.max().item():.3f}")
-    print(f"Val norm:   shape={tuple(t_val_norm.shape)}, min={t_val_norm.min().item():.3f}, max={t_val_norm.max().item():.3f}")
+    log = pinn.callback.log
 
+    #  Eg: 
+    #   logs/default/y0=[1.6,0,0,0]/t_[0, 3]_norm_[-5, 5]/4x30/n_epochs_25000/lambda_IC_1/SD_0_SP_3.json
+
+
+    plot_pinn_results(log)
 

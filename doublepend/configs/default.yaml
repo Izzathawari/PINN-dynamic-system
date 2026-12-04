@@ -53,7 +53,7 @@ preprocessing_domain: [-5,5]
 
 n_input : 1
 n_output : 2
-n_hidden: 5
+n_hidden: 4
 n_neurons: 30
 activation: 'tanh'  # options : 'tanh', 'silu', 'swish', 'sigmoid'
 
