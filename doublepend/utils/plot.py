@@ -82,6 +82,55 @@ def plot_raw_normalize (t_domain, t_sample, state, model):
         plt.show()
 
 
+def plot_train_pinn_results(train_log, config, save_dir = "plots"):
+
+    if isinstance(train_log, (str, Path)):
+        with open(train_log, "r") as f:
+            train_log = json.load(f)
+
+    else:
+        train_log = train_log
+
+    init_cond = config["y0"]
+    rk_method = config["rk_method"]
+    n_epochs = config["n_epochs"]
+    init_cond_str = "_".join(f"{round(float(x), 4):g}" for x in init_cond)
+
+    
+    timesteps = np.array(train_log["t_train"]).squeeze()
+    y_pred = np.array(train_log["y_pred_train"])
+    y_true = np.array(train_log["y_true_train"])
+
+    init_cond_str
+
+    theta1_true = wrap_to_pi(y_true[:, 0])
+    theta2_true = wrap_to_pi(y_true[:, 1])
+
+    theta1_pred = wrap_to_pi(y_pred[:, 0])
+    theta2_pred = wrap_to_pi(y_pred[:, 1])
+    
+
+    plt.figure(figsize=(10, 5))
+    plt.title(f"Training Domain [0, 8s] | Epoch: {n_epochs} |Init {init_cond_str}", fontweight="bold")
+    plt.plot(timesteps, theta1_pred, c="tab:blue", linestyle="--", label=r"$\theta_1$ Pred")
+    plt.plot(timesteps, theta2_pred, c="tab:red", linestyle="--", label=r"$\theta_2$ Pred")
+
+    plt.plot(timesteps, theta1_true, c="tab:blue", label=r"$\theta_1$ True")
+    plt.plot(timesteps, theta2_true, c="tab:red", label=r"$\theta_2$ True")
+
+    plt.xlabel("Time $t$ [s]")
+    plt.ylabel("Angle [rad]")
+    plt.legend()
+    plt.tight_layout()
+
+    output_path = Path(save_dir) / rk_method / init_cond_str / n_epochs /f"{rk_method}_val_t_{val_min:g}_{val_max:g}.pdf"
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    plt.savefig(output_path)
+
+    plt.show()
+
+
+
 def plot_pinn_results (pinn_log, save_dir = "plots"):
      
     if isinstance(pinn_log, (str, Path)):
@@ -127,6 +176,9 @@ def plot_pinn_results (pinn_log, save_dir = "plots"):
     plt.legend()
     plt.tight_layout()
 
+
+    #  Eg: 
+    #   plots/RK4/{init_cond}/RK4_val_t_8_10
     output_path = Path(save_dir) / rk_method / init_cond_str / f"{rk_method}_val_t_{val_min:g}_{val_max:g}.pdf"
     output_path.parent.mkdir(parents=True, exist_ok=True)
     plt.savefig(output_path)

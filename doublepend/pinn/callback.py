@@ -43,6 +43,11 @@ class CustomCallback():
     
     def write_logs (self, logs, epoch):
 
+        """
+        Take a copy of the config file -> self.log
+        Add the logs that we have created during train/validation -> logs.item()
+        """
+
         if (epoch % self.freq_log) == 0 or (epoch == self.n_epochs):
             for key, item in logs.items():
                 if torch.is_tensor(item):

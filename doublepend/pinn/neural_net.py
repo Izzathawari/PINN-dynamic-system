@@ -7,6 +7,7 @@ from torch.optim import lr_scheduler
 from pinn.data_loader import DataLoader
 from pinn.loss_functions import Loss
 from pinn.callback import CustomCallback
+from utils.plot import plot_train_pinn_results
 
 
 class PhysicsInformedNN (nn.Module):
@@ -152,6 +153,7 @@ class PhysicsInformedNN (nn.Module):
                     f"L2_pred={train_logs['l2_pred']:.4f}  ")
                 
         train_fit_log = self.evaluate_train()
+        plot_train_pinn_results(train_fit_log,config)
         self.callback.write_logs(train_fit_log, self.n_epochs)
         
         val_log = self.validate()
@@ -198,6 +200,8 @@ class PhysicsInformedNN (nn.Module):
         return train_logs
 
     def evaluate_train(self):
+
+        config = self.conf
         t_tr = self.t_train.clone().detach().requires_grad_(True)
         theta_tr = self.y_pred_func(t_tr)
 
@@ -292,7 +296,7 @@ if __name__ == "__main__":
     config_update = {
 
                     'y0': y0,
-                    'n_epochs': 80000,
+                    'n_epochs': 30000,
                     "rk_method": "RK4",
                     "x_domain": [0, 8],
                     "val_domain": [8, 10],
