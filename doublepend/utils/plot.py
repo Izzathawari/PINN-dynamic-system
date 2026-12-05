@@ -92,8 +92,9 @@ def plot_train_pinn_results(train_log, config, save_dir = "plots"):
         train_log = train_log
 
     init_cond = config["y0"]
-    rk_method = config["rk_method"]
+    rk_method = config["rk_method"].strip().upper()
     n_epochs = config["n_epochs"]
+    t_min, t_max = config["x_domain"]
     init_cond_str = "_".join(f"{round(float(x), 4):g}" for x in init_cond)
 
     
@@ -101,7 +102,10 @@ def plot_train_pinn_results(train_log, config, save_dir = "plots"):
     y_pred = np.array(train_log["y_pred_train"])
     y_true = np.array(train_log["y_true_train"])
 
-    init_cond_str
+    if y_pred.ndim == 3:
+        y_pred = y_pred[-1]
+    if y_true.ndim == 3:
+        y_true = y_true[-1]
 
     theta1_true = wrap_to_pi(y_true[:, 0])
     theta2_true = wrap_to_pi(y_true[:, 1])
@@ -111,7 +115,7 @@ def plot_train_pinn_results(train_log, config, save_dir = "plots"):
     
 
     plt.figure(figsize=(10, 5))
-    plt.title(f"Training Domain [0, 8s] | Epoch: {n_epochs} |Init {init_cond_str}", fontweight="bold")
+    plt.title(f"Training Domain [{t_min}, {t_max}s ] | Epoch: {n_epochs} |Init {init_cond_str}", fontweight="bold")
     plt.plot(timesteps, theta1_pred, c="tab:blue", linestyle="--", label=r"$\theta_1$ Pred")
     plt.plot(timesteps, theta2_pred, c="tab:red", linestyle="--", label=r"$\theta_2$ Pred")
 
@@ -123,7 +127,7 @@ def plot_train_pinn_results(train_log, config, save_dir = "plots"):
     plt.legend()
     plt.tight_layout()
 
-    output_path = Path(save_dir) / rk_method / init_cond_str / n_epochs /f"{rk_method}_val_t_{val_min:g}_{val_max:g}.pdf"
+    output_path = Path(save_dir) / rk_method / init_cond_str / str(n_epochs) /f"{rk_method}_train_t_{t_min:g}_{t_max:g}.pdf"
     output_path.parent.mkdir(parents=True, exist_ok=True)
     plt.savefig(output_path)
 

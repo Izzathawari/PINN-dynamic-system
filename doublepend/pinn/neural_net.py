@@ -18,6 +18,8 @@ class PhysicsInformedNN (nn.Module):
         # Set device
         self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
+        self.config = config
+
         # build the neural network
         self.build_network(config, verbose=True)  
 
@@ -153,7 +155,7 @@ class PhysicsInformedNN (nn.Module):
                     f"L2_pred={train_logs['l2_pred']:.4f}  ")
                 
         train_fit_log = self.evaluate_train()
-        plot_train_pinn_results(train_fit_log,config)
+        plot_train_pinn_results(train_fit_log,self.config)
         self.callback.write_logs(train_fit_log, self.n_epochs)
         
         val_log = self.validate()
@@ -201,7 +203,6 @@ class PhysicsInformedNN (nn.Module):
 
     def evaluate_train(self):
 
-        config = self.conf
         t_tr = self.t_train.clone().detach().requires_grad_(True)
         theta_tr = self.y_pred_func(t_tr)
 
@@ -296,7 +297,7 @@ if __name__ == "__main__":
     config_update = {
 
                     'y0': y0,
-                    'n_epochs': 30000,
+                    'n_epochs': 80000,
                     "rk_method": "RK4",
                     "x_domain": [0, 8],
                     "val_domain": [8, 10],
@@ -305,6 +306,7 @@ if __name__ == "__main__":
                     "n_hidden": 6,
                     "n_neurons": 30,
                     "activation": 'tanh', 
+                    "seed_pinn": 1,
 
                     }
 
