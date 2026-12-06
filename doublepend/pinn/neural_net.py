@@ -297,7 +297,7 @@ if __name__ == "__main__":
     config_update = {
 
                     'y0': y0,
-                    'n_epochs': 80000,
+                    'n_epochs': 25000,
                     "rk_method": "RK4",
                     "x_domain": [0, 8],
                     "val_domain": [8, 10],
@@ -306,7 +306,7 @@ if __name__ == "__main__":
                     "n_hidden": 6,
                     "n_neurons": 30,
                     "activation": 'tanh', 
-                    "seed_pinn": 1,
+                    "seed_pinn": 2,
 
                     }
 
