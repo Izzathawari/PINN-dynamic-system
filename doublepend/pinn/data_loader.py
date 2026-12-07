@@ -25,6 +25,7 @@ class DataLoader():
         self.n_col = config['n_col']
         self.init_cond = config['y0']
         self.rk_method = config['rk_method']
+        self.sparse_points = config["n_col"]
         self.config = config
         self.flag_save_rk_data = flag_save_rk_data
 
@@ -71,6 +72,7 @@ class DataLoader():
             print(f"Succesfully loaded RK data from {save_path} ")
             with open(save_path, "r") as f:
                 data = json.load(f)
+                
 
         # If not available, run RK simulation
         else:
@@ -102,6 +104,68 @@ class DataLoader():
 
         t_col = torch.tensor(data["t"], dtype=torch.float32).view(-1, 1)
         return t_col, data
+
+    def get_RK_sparse_data (self):
+
+            """
+            Take a sample of sparse collocation points for training
+
+            Arguments
+            ----------
+            
+            Returns
+            ---------
+
+
+            """
+
+            # log_dir : logs/ "method"
+            method_name = self.rk_method.strip().upper()   # "RK45" or "RK4"
+            save_path = self.dataset_dir / f"{method_name}_ref.json"
+
+            # Check if data available
+            if not save_path.exists():
+                raise FileNotFoundError(f"{save_path}: Path is Not Found")
+
+            print(f"Successfully loaded RK data from {save_path}")
+            with open(save_path, "r") as f:
+                data = json.load(f)
+
+            
+
+            t_all = np.asarray(data["t"], dtype=np.float32)
+            mask = (t_all >= self.x_min) & (t_all <= self.x_max)
+
+            t_domain = t_all[mask]
+            th1 = np.asarray(data["theta_1"], dtype=np.float32)[mask]
+            th2 = np.asarray(data["theta_2"], dtype=np.float32)[mask]
+            w1 = np.asarray(data["w_1"], dtype=np.float32)[mask]
+            w2 = np.asarray(data["w_2"], dtype=np.float32)[mask]
+
+            n_samples = min(self.n_col, len(t_domain))
+            idx = np.sort(np.random.choice(len(t_domain), size=n_samples, replace=False))
+
+            t_sparse = torch.tensor(t_domain[idx], dtype=torch.float32, device=self.device).unsqueeze(1)
+            y_sparse = torch.tensor(
+                np.column_stack([th1[idx], th2[idx], w1[idx], w2[idx]]),
+                dtype=torch.float32,
+                device=self.device,
+            )
+            
+            data = {
+                    "t": t_sparse,
+                    "theta_1": y_sparse[:, 0:1],
+                    "theta_2": y_sparse[:, 1:2],
+                    "w_1": y_sparse[:, 2:3],
+                    "w_2": y_sparse[:, 3:4],
+                    "y": y_sparse,
+                }
+            
+            
+            
+
+            return t_sparse, data
+
 
     def split_train_val(self, data):
         t_arr = np.asarray(data["t"], dtype=np.float64)
