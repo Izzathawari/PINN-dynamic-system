@@ -33,6 +33,9 @@ class DataLoader():
         self.method_name = self.rk_method.strip().upper()
         self.init_cond_str = "_".join(f"{round(float(x), 4):g}" for x in self.init_cond)
         self.dataset_dir = Path("logs") / "dataset" / self.method_name / self.init_cond_str
+
+        self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+       
         
         
     def x_line(self, N=1000):
@@ -121,53 +124,58 @@ class DataLoader():
 
             # log_dir : logs/ "method"
             method_name = self.rk_method.strip().upper()   # "RK45" or "RK4"
-            save_path = self.dataset_dir / f"{method_name}_ref.json"
+            ref_path = self.dataset_dir / f"{method_name}_ref.json"
+            print(f"Reference Path : {ref_path}")
 
             # Check if data available
-            if not save_path.exists():
-                raise FileNotFoundError(f"{save_path}: Path is Not Found")
+            if not ref_path.exists():
+                raise FileNotFoundError(f"{ref_path}: Path is Not Found")
 
-            print(f"Successfully loaded RK data from {save_path}")
-            with open(save_path, "r") as f:
-                data = json.load(f)
+            
+            with open(ref_path, "r") as f:
+                print(f"Successfully loaded RK data from {ref_path}")
+                raw_data = json.load(f)
 
             
 
-            t_all = np.asarray(data["t"], dtype=np.float32)
+            t_all = np.asarray(raw_data["t"], dtype=np.float64)
             mask = (t_all >= self.x_min) & (t_all <= self.x_max)
 
             t_domain = t_all[mask]
-            th1 = np.asarray(data["theta_1"], dtype=np.float32)[mask]
-            th2 = np.asarray(data["theta_2"], dtype=np.float32)[mask]
-            w1 = np.asarray(data["w_1"], dtype=np.float32)[mask]
-            w2 = np.asarray(data["w_2"], dtype=np.float32)[mask]
+            th1 = np.asarray(raw_data["theta_1"], dtype=np.float64)[mask]
+            th2 = np.asarray(raw_data["theta_2"], dtype=np.float64)[mask]
+            w1 = np.asarray(raw_data["w_1"], dtype=np.float64)[mask]
+            w2 = np.asarray(raw_data["w_2"], dtype=np.float64)[mask]
 
             n_samples = min(self.n_col, len(t_domain))
             idx = np.sort(np.random.choice(len(t_domain), size=n_samples, replace=False))
 
-            t_sparse = torch.tensor(t_domain[idx], dtype=torch.float32, device=self.device).unsqueeze(1)
+            t_sparse = torch.tensor(t_domain[idx], dtype=torch.float32).unsqueeze(1)
             y_sparse = torch.tensor(
                 np.column_stack([th1[idx], th2[idx], w1[idx], w2[idx]]),
                 dtype=torch.float32,
-                device=self.device,
-            )
+                )
             
             data = {
-                    "t": t_sparse,
-                    "theta_1": y_sparse[:, 0:1],
-                    "theta_2": y_sparse[:, 1:2],
-                    "w_1": y_sparse[:, 2:3],
-                    "w_2": y_sparse[:, 3:4],
-                    "y": y_sparse,
+                    "t": t_domain[idx].tolist(),
+                    "theta_1": th1[idx].tolist(),
+                    "theta_2": th2[idx].tolist(),
+                    "w_1": w1[idx].tolist(),
+                    "w_2": w2[idx].tolist(),
                 }
-            
-            
-            
 
+            if self.flag_save_rk_data:
+                sparse_dir = self.dataset_dir / "sparse"
+                sparse_dir.mkdir(parents=True, exist_ok=True)
+                sparse_ref_path = sparse_dir / f"{method_name}_sparse_ref.json"
+                with open(sparse_ref_path, "w") as f:
+                    json.dump(data, f, indent=4)
+                print(f"Saved sparse reference data to: {sparse_ref_path}")
+            
             return t_sparse, data
 
 
-    def split_train_val(self, data):
+    def split_train_val(self, data, data_method: str):
         t_arr = np.asarray(data["t"], dtype=np.float64)
 
         train_mask = (t_arr >= self.train_min) & (t_arr <= self.train_max)
@@ -179,10 +187,11 @@ class DataLoader():
         t_train = torch.tensor(train_data["t"], dtype=torch.float32).view(-1, 1)
         t_val = torch.tensor(val_data["t"], dtype=torch.float32).view(-1, 1)
 
-        if self.flag_save_rk_data:
+        if self.flag_save_rk_data and data_method == "continuous":
             self.dataset_dir.mkdir(parents=True, exist_ok=True)
             train_path = self.dataset_dir / f"{self.method_name}_train_t_{self.train_min:g}_{self.train_max:g}.json"
             val_path = self.dataset_dir / f"{self.method_name}_val_t_{self.val_min:g}_{self.val_max:g}.json"
+            #logs/dataset/RK4/2.618_2.618_0_0/RK4_ref.json 
 
             with open(train_path, "w") as f:
                 json.dump(train_data, f, indent=4)
@@ -192,6 +201,19 @@ class DataLoader():
             print(f"Saved train data to: {train_path}")
             print(f"Saved val data to:   {val_path}")
 
+        if self.flag_save_rk_data and data_method == "sparse":
+                    self.dataset_dir.mkdir(parents=True, exist_ok=True)
+                    train_path = self.dataset_dir / data_method /f"{self.method_name}_train_t_{self.train_min:g}_{self.train_max:g}.json"
+                    val_path = self.dataset_dir / data_method /f"{self.method_name}_val_t_{self.val_min:g}_{self.val_max:g}.json"
+        
+                    with open(train_path, "w") as f:
+                        json.dump(train_data, f, indent=4)
+                    with open(val_path, "w") as f:
+                        json.dump(val_data, f, indent=4)
+        
+                    print(f"Saved train data to: {train_path}")
+                    print(f"Saved val data to:   {val_path}")
+
         return t_train, train_data, t_val, val_data
 
         
@@ -199,5 +221,31 @@ class DataLoader():
 
 
 if __name__ == "__main__":
+    from configs.config_loader import load_config, print_config
 
-    pass
+
+    theta = 150*np.pi/180
+    y0 = [theta, theta, 0, 0] 
+    config_file = "configs/default.yaml"
+    config_update = {
+
+                    'y0': y0,
+                    'n_epochs': 25000,
+                    "rk_method": "RK4",
+                    "x_domain": [0, 8],
+                    "val_domain": [8, 10],
+                    "preprocessing_domain": [-1,1]
+                    }
+
+
+    config = load_config(config_file, config_update)
+
+
+    dataloader = DataLoader(config)
+    t_sparse , data = dataloader.get_RK_sparse_data()
+    print(f"Time sparse: {t_sparse[-3:]}")
+  
+
+    t_train, data_train, t_val, data_val = dataloader.split_train_val(data, data_method="sparse")
+    print(f"Time train: {t_train[:3]}")
+    print(f"Time validation: {t_val[:3]}")
