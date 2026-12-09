@@ -61,12 +61,12 @@ class CustomCallback():
                     self.log.setdefault(key, []).append(float(item))
 
         # Print formatted progress to console
-        if (epoch % self.freq_print) == 0 and epoch < self.n_epochs:
-            s = f"{epoch:{self.digits}}/{self.n_epochs}"
-            for key in self.keys_print:
-                if key in logs:
-                    s += f" | {key}: {logs[key]:2.2e}"
-            print(s)
+        # if (epoch % self.freq_print) == 0 and epoch < self.n_epochs:
+        #     s = f"{epoch:{self.digits}}/{self.n_epochs}"
+        #     for key in self.keys_print:
+        #         if key in logs:
+        #             s += f" | {key}: {logs[key]:2.2e}"
+        #     print(s)
 
 
     def save_logs(self):
