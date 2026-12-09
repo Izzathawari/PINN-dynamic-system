@@ -17,15 +17,18 @@ def check_pi(y, div_str='_'):
     return y_copy
 
 
-def return_log_path(config, is_rk=False):
+def return_log_path(config, is_rk: bool =False, is_plot : bool = False, is_log : bool = False):
     if is_rk:
         init_cond = config['y0']
         init_cond = "_".join(f"{round(float(x), 4):g}" for x in init_cond)
         rk_method = config["rk_method"]
         return Path("logs") / "dataset" / rk_method / init_cond / f"{rk_method}_ref.json"
 
+    if is_plot and is_log:
+        raise ValueError("Specify only one of 'is_plot=True' or 'is_log=True'.")
+    
     # PINN relative hyperparameter path (CustomCallback prepends directory/'logs'/log_name)
-    order = config.get('log_order', ['y0', 't', 'layers', 'epochs', 'loss'])
+    order = config.get('log_order', ['y0', 't', 'layers', 'epochs', 'exp_type'])
     y0_str = ','.join(check_pi(config['y0']))
     sys_params = [config['l1'], config['l2'], config['m1'], config['m2']]
 
@@ -42,8 +45,16 @@ def return_log_path(config, is_rk=False):
             p = p / f"{config['n_hidden']}x{config['n_neurons']}"
         elif string == 'epochs':
             p = p / f"n_epochs_{config['n_epochs']}"
-        elif string == 'loss':
-            p = p / f"lambda_IC_{config['lambda_IC']}"
+        elif string == 'exp_type':
+            exp_type = config.get('exp_type', 'continuous')
+            p = p / f"{exp_type}"
 
-    file_name = f"SD_{config['seed_data']}_SP_{config['seed_pinn']}.json"
+    base_name = f"SD_{config['seed_data']}_SP_{config['seed_pinn']}"
+    if is_plot:
+        file_name = f"{base_name}.png"
+    elif is_log:
+        file_name = f"{base_name}.json"
+    else:
+        raise ValueError("Either 'is_plot' or 'is_log' must be True.")
+
     return p, file_name

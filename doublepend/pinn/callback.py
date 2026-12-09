@@ -33,7 +33,7 @@ class CustomCallback():
         directory = config.get('directory', '.')
 
         if self.flag_save_data and self.neural_net is not None:
-            log_path, self.file_name = return_log_path(config, is_rk=False)
+            log_path, self.file_name = return_log_path(config, is_rk=False, is_plot=False, is_log=True)
             self.model_path = Path(directory, 'logs', *log_name, log_path)
             self.model_path.mkdir(parents=True, exist_ok=True)
             print("Log directory:", self.model_path)

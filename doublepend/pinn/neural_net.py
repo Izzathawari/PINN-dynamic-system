@@ -29,13 +29,25 @@ class PhysicsInformedNN (nn.Module):
         # create callback instance
         self.callback = CustomCallback(config, self.net)   
         self.save_data = config.get('save_data',False)
+        self.exp_type = config['exp_type']
 
-        # create data_loader instance
-        self.data_loader = DataLoader(config, flag_save_rk_data=True)  
-        self.rk_method = config.get('rk_method')
-        self.t_col, self.rk_data = self.data_loader.get_RK_data()
-        self.t_train, self.train_data, self.t_val, self.val_data = self.data_loader.split_train_val(self.rk_data)
-        
+        if self.exp_type == "continuous":
+            # create data_loader instance
+            self.data_loader = DataLoader(config, flag_save_rk_data=True)  
+            self.rk_method = config.get('rk_method')
+            self.t_col, self.rk_data = self.data_loader.get_RK_data()
+            self.t_train, self.train_data, self.t_val, self.val_data = self.data_loader.split_train_val(self.rk_data, data_method=self.exp_type)
+
+        elif self.exp_type == "sparse":
+            # create data_loader instance
+            self.data_loader = DataLoader(config, flag_save_rk_data=True)  
+            self.rk_method = config.get('rk_method')
+            self.t_col, self.rk_data = self.data_loader.get_RK_sparse_data()
+            self.t_train, self.train_data, self.t_val, self.val_data = self.data_loader.split_train_val(self.rk_data, data_method=self.exp_type)
+            
+        else:
+            raise ValueError(f"Unsupported exp_type: '{self.exp_type}'. Expected 'continuous' or 'sparse'.")
+         
         # Move model and time tensors to device
         self.to(self.device)
         self.t_col = self.t_col.to(self.device)
@@ -297,7 +309,7 @@ if __name__ == "__main__":
     config_update = {
 
                     'y0': y0,
-                    'n_epochs': 25000,
+                    'n_epochs': 1000,
                     "rk_method": "RK4",
                     "x_domain": [0, 8],
                     "val_domain": [8, 10],
@@ -306,7 +318,8 @@ if __name__ == "__main__":
                     "n_hidden": 6,
                     "n_neurons": 30,
                     "activation": 'tanh', 
-                    "seed_pinn": 2,
+                    "seed_pinn": 0,
+                    "exp_type": "sparse"
 
                     }
 

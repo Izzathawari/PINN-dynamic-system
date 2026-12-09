@@ -37,6 +37,7 @@ rk_method: "RK4" # or "RK45"
 #################################
 
 n_col: 1024
+exp_type: "continuous" #or "sparse"
 
 #################################
 # Preprocessing settings

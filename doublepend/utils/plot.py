@@ -3,6 +3,7 @@ import numpy as np
 import json
 import torch
 from pathlib import Path
+from utils.write_log_helper import return_log_path
 
 def wrap_to_pi(angles):
     """Wraps angles into [-pi, pi] for plotting against Steger et al. Fig. 1."""
@@ -127,10 +128,14 @@ def plot_train_pinn_results(train_log, config, save_dir = "plots"):
     plt.legend()
     plt.tight_layout()
 
-    output_path = Path(save_dir) / rk_method / init_cond_str / str(n_epochs) /f"{rk_method}_train_t_{t_min:g}_{t_max:g}.pdf"
+    file_dir, file_name = return_log_path(config, is_plot=True)
+    stem = Path(file_name).stem
+    suffix = Path(file_name).suffix
+
+    output_path = Path(save_dir) / rk_method / file_dir / f"{stem}_train{suffix}"
     output_path.parent.mkdir(parents=True, exist_ok=True)
     plt.savefig(output_path)
-
+    print(f"Plots are save @ {output_path}")
     plt.show()
 
 
@@ -183,9 +188,5 @@ def plot_pinn_results (pinn_log, save_dir = "plots"):
 
     #  Eg: 
     #   plots/RK4/{init_cond}/RK4_val_t_8_10
-    output_path = Path(save_dir) / rk_method / init_cond_str / f"{rk_method}_val_t_{val_min:g}_{val_max:g}.pdf"
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    plt.savefig(output_path)
-
     plt.show()
 
