@@ -35,7 +35,7 @@ def return_log_path(config, is_rk: bool =False, is_plot : bool = False, is_log :
     p = Path()
     for string in order:
         if string == 'y0':
-            p = p / f"y0=[{y0_str}]"
+            p = p / f"{y0_str}"
         elif string == 'sys_par':
             p = p / f"sys_par_{sys_params}"
         elif string == 't':

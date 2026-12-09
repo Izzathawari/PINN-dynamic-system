@@ -3,6 +3,8 @@ import torch
 import torch.optim as optim
 import torch.nn as nn
 import matplotlib.pyplot as plt
+
+from tqdm.auto import tqdm
 from torch.optim import lr_scheduler
 from pinn.data_loader import DataLoader
 from pinn.loss_functions import Loss
@@ -152,12 +154,13 @@ class PhysicsInformedNN (nn.Module):
         )
         
         print("Training started...")
-        for epoch in range(self.n_epochs):
+        pbar = tqdm(range(self.n_epochs), desc="Training PINN", unit="epoch")
+        for epoch in pbar:
 
             train_logs = self.train_steps()
             self.callback.write_logs(train_logs, epoch)
 
-            if epoch % 500 == 0:
+            if epoch % 1000 == 0:
                 print(
                     f"Epoch {epoch}: loss_train={train_logs['loss_train']:.4f} | "
                     f"loss_th={train_logs['loss_th']:.4f} | "
@@ -309,7 +312,7 @@ if __name__ == "__main__":
     config_update = {
 
                     'y0': y0,
-                    'n_epochs': 1000,
+                    'n_epochs': 30000,
                     "rk_method": "RK4",
                     "x_domain": [0, 8],
                     "val_domain": [8, 10],
@@ -318,8 +321,8 @@ if __name__ == "__main__":
                     "n_hidden": 6,
                     "n_neurons": 30,
                     "activation": 'tanh', 
-                    "seed_pinn": 0,
-                    "exp_type": "sparse"
+                    "seed_pinn": 3,
+                    "exp_type": "continuous"
 
                     }
 
