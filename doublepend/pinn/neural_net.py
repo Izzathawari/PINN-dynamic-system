@@ -87,6 +87,7 @@ class PhysicsInformedNN (nn.Module):
             "swish": nn.SiLU,
             "silu": nn.SiLU,
             "sigmoid": nn.Sigmoid,
+            "relu": nn.ReLU,
         }
         act_name = config["activation"].lower()
         act_cls = activations[act_name]
