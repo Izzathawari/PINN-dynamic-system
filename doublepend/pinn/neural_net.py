@@ -322,8 +322,8 @@ if __name__ == "__main__":
                     "n_hidden": 6,
                     "n_neurons": 30,
                     "activation": 'tanh', 
-                    "seed_pinn": 0,
-                    "exp_type": "sparse"
+                    "seed_pinn": 2,
+                    "exp_type": "continuous"
 
                     }
 

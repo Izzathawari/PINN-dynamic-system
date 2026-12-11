@@ -4,6 +4,7 @@ pandas
 matplotlib
 scikit-learn
 pyyaml
+tqdm
 
 # Jupyter Notebook support
 ipykernel
