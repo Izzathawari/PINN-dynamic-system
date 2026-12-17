@@ -176,6 +176,17 @@ class DataLoader():
 
 
     def split_train_val(self, data, data_method: str):
+
+        """
+        Arguments
+        ---------
+        data
+            RKを用いたシミュレーションデータ
+        
+        data_method
+            "continuous" ->  連続的に時間発展とともにデータを収集 \\
+            "sparse" -> ランダム的にデータを収集
+        """
         t_arr = np.asarray(data["t"], dtype=np.float64)
 
         train_mask = (t_arr >= self.train_min) & (t_arr <= self.train_max)
@@ -221,31 +232,34 @@ class DataLoader():
 
 
 if __name__ == "__main__":
+
     from configs.config_loader import load_config, print_config
+    from utils.rk_solve import DoublePendulumLagrangian
+    from pinn.data_loader import DataLoader
+    import numpy as np
 
+    config_file = "configs/default.yaml"
 
+    # 角度から radianに変換
     theta = 150*np.pi/180
     y0 = [theta, theta, 0, 0] 
-    config_file = "configs/default.yaml"
+
     config_update = {
 
-                    'y0': y0,
-                    'n_epochs': 25000,
-                    "rk_method": "RK4",
-                    "x_domain": [0, 8],
+                    'y0' : y0 ,
+                    'rk_method' : "RK4",
+                    "x_domain": [2, 8],
                     "val_domain": [8, 10],
-                    "preprocessing_domain": [-1,1]
-                    }
+    }
 
 
-    config = load_config(config_file, config_update)
+    config = load_config(config_file, config_update= config_update)
 
+    dataLoader = DataLoader(config,flag_save_rk_data=True)
 
-    dataloader = DataLoader(config)
-    t_sparse , data = dataloader.get_RK_sparse_data()
-    print(f"Time sparse: {t_sparse[-3:]}")
-  
+    time, rk_data = dataLoader.get_RK_data()
+    t_train, train_data, t_val, val_data = dataLoader.split_train_val(rk_data, data_method="continuous")
+    print(f"Train Data time : {t_train[:5]}")
+    print(f"Train Data data : {train_data[:,:5,:]}")
 
-    t_train, data_train, t_val, data_val = dataloader.split_train_val(data, data_method="sparse")
-    print(f"Time train: {t_train[:3]}")
-    print(f"Time validation: {t_val[:3]}")
+    

@@ -3,13 +3,15 @@ import torch
 import torch.optim as optim
 import torch.nn as nn
 import matplotlib.pyplot as plt
+from pathlib import Path
 
 from tqdm.auto import tqdm
 from torch.optim import lr_scheduler
 from pinn.data_loader import DataLoader
 from pinn.loss_functions import Loss
 from pinn.callback import CustomCallback
-from utils.plot import plot_train_pinn_results
+from utils.plot import plot_train_pinn_results, return_log_path
+from analysis.see_grad import GradientMonitor
 
 
 class PhysicsInformedNN (nn.Module):
@@ -156,10 +158,16 @@ class PhysicsInformedNN (nn.Module):
         
         print("Training started...")
         pbar = tqdm(range(self.n_epochs), desc="Training PINN", unit="epoch")
+
+        monitor = GradientMonitor(self.net)
+        grad_history = {}
         for epoch in pbar:
 
             train_logs = self.train_steps()
             self.callback.write_logs(train_logs, epoch)
+
+            if epoch % 100 == 0:
+                grad_history[epoch] = monitor.snapshot()
 
             if epoch % 1000 == 0:
                 print(
@@ -169,7 +177,16 @@ class PhysicsInformedNN (nn.Module):
                     f"loss_acc={train_logs['loss_acc']:.4f} | "
                     f"L1_pred={train_logs['l1_pred']:.4f}  | "
                     f"L2_pred={train_logs['l2_pred']:.4f}  ")
-                
+
+        monitor.close()
+        file_dir, file_name = return_log_path(self.config, is_plot=True)
+        stem = Path(file_name).stem
+        monitor.plot_gradient_diagnostics(
+            grad_history,
+            save_path=Path("plots") / self.config.get("rk_method", "RK4").upper() / file_dir / f"{stem}_grads.png",
+            title=f"Gradients | t={self.config['x_domain']} | SP={self.config['seed_pinn']}"
+            )
+               
         train_fit_log = self.evaluate_train()
         plot_train_pinn_results(train_fit_log,self.config)
         self.callback.write_logs(train_fit_log, self.n_epochs)
@@ -303,7 +320,6 @@ if __name__ == "__main__":
     from configs.config_loader import load_config, print_config
     from pinn import neural_net
     from utils.plot import plot_raw_normalize, plot_rk_45, plot_pinn_results
-    from utils.write_log_helper import return_log_path
     from pinn.callback import CustomCallback
     from pinn.neural_net import PhysicsInformedNN
 
@@ -315,14 +331,14 @@ if __name__ == "__main__":
                     'y0': y0,
                     'n_epochs': 30000,
                     "rk_method": "RK4",
-                    "x_domain": [0, 8],
+                    "x_domain": [2, 8],
                     "val_domain": [8, 10],
                     "preprocessing_domain": [-1,1],
                     "learning_rate": 0.01,
                     "n_hidden": 6,
                     "n_neurons": 30,
                     "activation": 'tanh', 
-                    "seed_pinn": 2,
+                    "seed_pinn": 3,
                     "exp_type": "continuous"
 
                     }
