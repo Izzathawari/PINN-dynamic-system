@@ -18,6 +18,21 @@ def check_pi(y, div_str='_'):
 
 
 def return_log_path(config, is_rk: bool =False, is_plot : bool = False, is_log : bool = False):
+    """
+    Arguments
+    ---------
+    config
+        Config file
+    
+    is_rk
+        If is_rk == True, return the RK reference file directory
+    
+    is_plot
+        If is_plot == True, return plot directory
+    
+    is_log
+        If is_log == True, return log directory
+    """
     if is_rk:
         init_cond = config['y0']
         init_cond = "_".join(f"{round(float(x), 4):g}" for x in init_cond)

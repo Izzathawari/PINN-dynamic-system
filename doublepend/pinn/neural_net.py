@@ -163,11 +163,15 @@ class PhysicsInformedNN (nn.Module):
         grad_history = {}
         for epoch in pbar:
 
-            train_logs = self.train_steps()
+            capture_grad = epoch % 100 == 0
+            train_logs, snapshot = self.train_steps(
+                monitor=monitor,
+                capture_grad=capture_grad,
+            )
             self.callback.write_logs(train_logs, epoch)
 
-            if epoch % 100 == 0:
-                grad_history[epoch] = monitor.snapshot()
+            if snapshot is not None:
+                grad_history[epoch] = snapshot
 
             if epoch % 1000 == 0:
                 print(
@@ -199,7 +203,7 @@ class PhysicsInformedNN (nn.Module):
         print("Training finished!")
 
 
-    def train_steps(self):
+    def train_steps(self, monitor=None, capture_grad=False):
         """
         Use train data (time, state)
         
@@ -220,6 +224,17 @@ class PhysicsInformedNN (nn.Module):
         
         #Brackprop & update
         loss_train.backward()
+
+        snapshot = None
+        if capture_grad:
+            snapshot = monitor.snapshot()
+            snapshot["parameters"] = {
+            "l1_value": self.loss.l1.detach().item(),
+            "l1_grad": self.loss.l1.grad.detach().item(),
+            "l2_value": self.loss.l2.detach().item(),
+            "l2_grad": self.loss.l2.grad.detach().item(),
+        }
+            
         self.optimizer.step()
         self.scheduler.step()
 
@@ -232,7 +247,7 @@ class PhysicsInformedNN (nn.Module):
             'l2_pred': self.loss.l2.item(),
         }
 
-        return train_logs
+        return train_logs, snapshot
 
     def evaluate_train(self):
 
@@ -331,14 +346,14 @@ if __name__ == "__main__":
                     'y0': y0,
                     'n_epochs': 30000,
                     "rk_method": "RK4",
-                    "x_domain": [2, 8],
+                    "x_domain": [0, 8],
                     "val_domain": [8, 10],
                     "preprocessing_domain": [-1,1],
                     "learning_rate": 0.01,
                     "n_hidden": 6,
                     "n_neurons": 30,
                     "activation": 'tanh', 
-                    "seed_pinn": 3,
+                    "seed_pinn": 1,
                     "exp_type": "continuous"
 
                     }
