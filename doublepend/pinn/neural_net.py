@@ -176,9 +176,6 @@ class PhysicsInformedNN (nn.Module):
             if epoch % 1000 == 0:
                 print(
                     f"Epoch {epoch}: loss_train={train_logs['loss_train']:.4f} | "
-                    f"loss_th={train_logs['loss_th']:.4f} | "
-                    f"loss_w={train_logs['loss_w']:.4f} | "
-                    f"loss_acc={train_logs['loss_acc']:.4f} | "
                     f"L1_pred={train_logs['l1_pred']:.4f}  | "
                     f"L2_pred={train_logs['l2_pred']:.4f}  ")
 
@@ -216,11 +213,11 @@ class PhysicsInformedNN (nn.Module):
         self.optimizer.zero_grad()
 
         # Physics loss
-        loss_th, loss_w, loss_acc = self.loss.F_true_data(self.t_train,self.train_data)
-        
-        # Weighted physics loss
-        loss_train =  loss_th + loss_w + loss_acc 
+        # loss_th, loss_w, loss_acc = self.loss.F_true_data(self.t_train,self.train_data)
+        loss_train = self.loss.F(self.t_train, self.train_data)
 
+        # Weighted physics loss
+        # loss_train =  loss_th + loss_w + loss_acc
         
         #Brackprop & update
         loss_train.backward()
@@ -240,9 +237,9 @@ class PhysicsInformedNN (nn.Module):
 
         train_logs = {
             'loss_train': loss_train.item(),
-            'loss_th': loss_th.item(),
-            'loss_w': loss_w.item(),
-            'loss_acc': loss_acc.item(),
+            # 'loss_th': loss_th.item(),
+            # 'loss_w': loss_w.item(),
+            # 'loss_acc': loss_acc.item(),
             'l1_pred': self.loss.l1.item(),
             'l2_pred': self.loss.l2.item(),
         }

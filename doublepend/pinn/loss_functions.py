@@ -37,60 +37,102 @@ class Loss (nn.Module):
         
         return loss
 
-    def ODE_equations (self, x_col):
+    def TRUE_data(self,t_col, rk_data):
+        """
+        Objectives
+        ____________
 
-        x_col = x_col.clone().detach().requires_grad_(True)
-        y = self.pinn.y_pred_func(x_col)
+        Compare predicted theta_1, theta_2 with true data
+        """
+        t_col = t_col.clone().detach().requires_grad_(True)
+        y = self.pinn.y_pred_func(t_col)
 
-        # Every x have (N,1) shape
-        x1 = y[:, 0:1]  #theta_1
-        x2 = y[:, 1:2]  #theta_2 
-        x3 = y[:, 2:3]  #omega_1
-        x4 = y[:, 3:4]  #omega_2
+        theta1_pred = y[:, 0:1]
+        theta2_pred = y[:, 1:2]
 
-        dx1 = x3
-        dx2 = x4
-        dx3 = torch.autograd.grad(
-            x3, x_col, grad_outputs=torch.ones_like(x3), create_graph=True
-        )[0]
-        dx4 = torch.autograd.grad(
-            x4, x_col, grad_outputs=torch.ones_like(x4), create_graph=True
-        )[0]
+        device = t_col.device
+        th1_true = torch.tensor(rk_data["theta_1"], dtype=torch.float32, device=device).view(-1, 1)
+        th2_true = torch.tensor(rk_data["theta_2"], dtype=torch.float32, device=device).view(-1, 1)
 
-        k1 = -self.g * ((2 * self.m1) + self.m2) * torch.sin(x1)
-        k2 = self.m2 * self.g * torch.sin(x1 - (2 * x2))
-        k3 = 2 * torch.sin(x1 - x2) * self.m2
-        k4 = ((x4 ** 2) * self.l2) + ((x3 ** 2) * self.l1 * torch.cos(x1 - x2))
-        k5 = self.m2 * torch.cos((2 * x1) - (2 * x2))
-        k6 = 2 * torch.sin(x1 - x2)
-        k7 = (x3 ** 2) * self.l1 * (self.m1 + self.m2)
-        k8 = self.g * (self.m1 + self.m2) * torch.cos(x1)
-        k9 = (x4 ** 2) * self.l2 * self.m2 * torch.cos(x1 - x2)
+        res_th1 = theta1_pred - th1_true
+        res_th2 = theta2_pred - th2_true
 
-        ddx1 = (k1 - k2 - (k3 * k4)) / (self.l1 * ((2 * self.m1) + self.m2 - k5))
-        ddx2 = (k6 * (k7 + k8 + k9)) / (self.l2 * ((2 * self.m1) + self.m2 - k5))
+        return [res_th1, res_th2]
 
-        # Residuals
-        res_x1 = dx1 - x3
-        res_x2 = dx2 - x4
-        res_x3 = dx3 - ddx1
-        res_x4 = dx4 - ddx2
+    def ODE_equations (self, t_col):
 
-        res_vec = [res_x1, res_x2, res_x3, res_x4]
+        t_col = t_col.clone().detach().requires_grad_(True)
+        y = self.pinn.y_pred_func(t_col)
 
-        return res_vec
+        theta1_pred = y[:, 0:1]
+        theta2_pred = y[:, 1:2]
 
-    def F(self, x_col):
+        omega1 = torch.autograd.grad(
+            theta1_pred, t_col,
+            grad_outputs=torch.ones_like(theta1_pred),
+            create_graph=True,)[0]
         
-        res_vec = self.ODE_equations(x_col)
-        res_x1, res_x2, res_x3, res_x4 = res_vec
-        
-        loss_Fx1 = torch.mean(torch.square(res_x1))    
-        loss_Fx2 = torch.mean(torch.square(res_x2))    
-        loss_Fx3 = torch.mean(torch.square(res_x3)) 
-        loss_Fx4 = torch.mean(torch.square(res_x4)) 
+        omega2 = torch.autograd.grad(
+            theta2_pred, t_col,
+            grad_outputs=torch.ones_like(theta2_pred),
+            create_graph=True,)[0]
 
-        return loss_Fx1, loss_Fx2, loss_Fx3, loss_Fx4
+        alpha1_pred = torch.autograd.grad(
+            omega1, t_col,
+            grad_outputs=torch.ones_like(omega1),
+            create_graph=True,)[0]
+        alpha2_pred = torch.autograd.grad(
+            omega2, t_col,
+            grad_outputs=torch.ones_like(omega2),
+            create_graph=True,)[0]
+
+        delta = theta1_pred - theta2_pred
+
+        k1 = -self.g * (2 * self.m1 + self.m2) * torch.sin(theta1_pred)
+        k2 = self.m2 * self.g * torch.sin(theta1_pred - 2 * theta2_pred)
+        k3 = 2 * self.m2 * torch.sin(delta)
+        k4 = (
+            omega2**2 * self.l2
+            + omega1**2 * self.l1 * torch.cos(delta)
+        )
+        k5 = self.m2 * torch.cos(2 * delta)
+
+        alpha1_ode = (
+            k1 - k2 - k3 * k4
+        ) / (
+            self.l1 * (2 * self.m1 + self.m2 - k5)
+        )
+
+        k6 = 2 * torch.sin(delta)
+        k7 = omega1**2 * self.l1 * (self.m1 + self.m2)
+        k8 = self.g * (self.m1 + self.m2) * torch.cos(theta1_pred)
+        k9 = omega2**2 * self.l2 * self.m2 * torch.cos(delta)
+
+        alpha2_ode = (
+            k6 * (k7 + k8 + k9)
+        ) / (
+            self.l2 * (2 * self.m1 + self.m2 - k5)
+        )
+
+        residual_alpha1 = alpha1_pred - alpha1_ode
+        residual_alpha2 = alpha2_pred - alpha2_ode
+
+        return [residual_alpha1, residual_alpha2]
+
+    def F(self, t_col, rk_data):
+
+        res_data = self.TRUE_data(t_col, rk_data)
+        res_theta_1, res_theta_2 = res_data
+        
+        res_vec = self.ODE_equations(t_col)
+        res_alpha1,res_alpha2 = res_vec
+        
+        loss_res_alpha1 = torch.mean(torch.square(res_alpha1))    
+        loss_res_alpha2 = torch.mean(torch.square(res_alpha2))
+        loss_theta_1 = torch.mean(torch.square(res_theta_1))
+        loss_theta_2 = torch.mean(torch.square(res_theta_2))        
+
+        return loss_res_alpha1 + loss_res_alpha2 + loss_theta_1 + loss_theta_2
 
 
     #_________________________________________________
@@ -158,6 +200,7 @@ class Loss (nn.Module):
 
         loss_th = torch.mean(res_th1 ** 2) + torch.mean(res_th2 ** 2)
         loss_w = torch.mean(res_w1 ** 2) + torch.mean(res_w2 ** 2)
+        # loss_w = 0
         loss_acc = torch.mean(res_acc1 ** 2) + torch.mean(res_acc2 ** 2)
 
         return loss_th, loss_w, loss_acc
